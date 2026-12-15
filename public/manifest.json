@@ -1,0 +1,17 @@
+{
+  "name": "Finanças a Dois",
+  "short_name": "Finanças a Dois",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#EEE9DF",
+  "theme_color": "#2C3B4D",
+  "icons": [
+    {
+      "src": "./resources/fd-icon.png",
+      "sizes": "1254x1254",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

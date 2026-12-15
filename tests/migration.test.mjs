@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {empty,validState,migrateJoint,validatePurchases} from '../backend/rules.js';
+const src=['cardSchedule','creditAudit','incomeSources','finance'].map(name=>readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8').replace(/^import .*;\s*$/gm,'').replace(/\bexport\s+/g,'')).join('\n');
+const f=vm.runInNewContext(src+'\n({metrics,monthRows,shift,incomeRecurring,confirmedIncomeRows,today})');
+test('estado vazio e migração preservam validade',()=>{const s=empty();assert.equal(validState(s),true);assert.equal(validState(migrateJoint(s)),true);assert.equal(validatePurchases(s,s),'');});
+test('renda recebida e previsão separadas; pagamento de fatura não duplica despesa',()=>{const s=empty(),date=f.today(),m=date.slice(0,7);s.config.start=m;s.incomeSources=[{id:'r',name:'Renda',person:'0',category:'Salário',amount:1000000,start:m,due:1,frequency:1,status:'active'}];s.overrides['income-r-'+m]={status:'paid',amount:400000,date,account:'a'};s.entries=[{id:'d',type:'expense',name:'Despesa',person:'shared',amount:300000,date,status:'pending'},{id:'a',type:'invest',name:'Aporte',amount:50000,date,status:'pending'},{id:'r',type:'withdraw',name:'Resgate',amount:10000,date,status:'pending'},{id:'p',type:'payment',name:'Fatura',amount:300000,date,status:'paid'}];const z=f.metrics(s,m);assert.equal(z.received,400000);assert.equal(z.expected,1000000);assert.equal(z.free,60000);assert.equal(z.projectedFree,660000);assert.equal(z.expenseTotal,300000);assert.equal(f.incomeRecurring(s,m),1000000);delete s.overrides['income-r-'+m];assert.equal(f.metrics(s,m).free,-340000);});
+test('migração de salário legado é idempotente',()=>{const s=empty();delete s.incomeSchema;s.config.salaries=[100000,200000];migrateJoint(s);migrateJoint(s);assert.equal(s.incomeSources.length,2);assert.equal(f.incomeRecurring(s,s.config.start),300000);});

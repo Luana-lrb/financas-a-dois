@@ -1,0 +1,204 @@
+import {fixedOccurrence} from './cardSchedule';
+import {auditCredit} from './creditAudit';
+import {incomeRows,confirmedIncomeRows,incomeLink,incomePendingMatch,incomeExcluded,incomeRecurring,incomeReviewRows} from './incomeSources';
+export const today = () => new Date().toLocaleDateString('sv-SE');
+export const currentMonth = () => today().slice(0, 7);
+export const money = n =>
+  ((n || 0) / 100).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+export const cents = n => Math.round(Number(n || 0) * 100);
+export const real = n => (n || 0) / 100;
+export const id = () => crypto.randomUUID();
+export const shift = (m, n) => {
+  const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+};
+export const monthLabel = m =>
+  new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', {
+    month: 'long',
+    year: 'numeric',
+  });
+export const monthDiff = (a, b) =>
+  (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 +
+  Number(b.slice(5, 7)) -
+  Number(a.slice(5, 7));
+export const day = (m, d) =>
+  m +
+  '-' +
+  String(
+    Math.min(
+      Number(d || 1),
+      new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate()
+    )
+  ).padStart(2, '0');
+export const sum = (rows, field = 'amount') =>
+  rows.reduce((n, x) => n + Number(x[field] || 0), 0);
+export const cfg = (s, m) => s.monthConfig[m] || s.config;
+export const invoicePayments=(s,cardId,month)=>s.entries.filter(x=>x.type==='payment'&&x.card===cardId&&(x.billMonth||x.date.slice(0,7))===month);
+export function cardCredit(s,cardId,asOf=today()){
+  return auditCredit(s,cardId,asOf,{shift,monthDiff,day,fixedOccurrence});
+}
+export function monthRows(s, m) {
+  const rows = [];
+  for (const x of s.entries) {
+    if(x.type==='income'&&(incomeExcluded(x)||incomeLink(s,x)||incomePendingMatch(s,x)))continue;
+    if (x.type === 'expense' && x.card) {
+      const p = monthDiff(x.first || x.date.slice(0, 7), m),
+        count = Math.max(1,Number(x.parts)||1);
+      if (p >= 0 && p < count && !x.excludedBillMonths?.includes(m)) {
+        const base = Math.floor(x.amount / count);
+        rows.push({
+          ...x,
+          ...x.installmentEdits?.[m],
+          source: x.id,
+          amount: x.installmentEdits?.[m]?.amount ?? x.installmentActuals?.[m] ?? (p === count - 1 ? x.amount - base * (count - 1) : base),
+          part: p + 1 + Number(x.paidBefore || 0),
+          parts: x.originalParts || count,
+          ref: m,
+          date: day(m, x.firstBillDay || s.cards.find(c => c.id === x.card)?.due || 10),
+        });
+      }
+    } else if (x.date.slice(0, 7) === m)
+      rows.push({ ...x, source: x.id, ref: m });
+  }
+  rows.push(...incomeRows(s,m));
+  for(const x of s.fixed){
+    for(let offset=0;offset<=2;offset++){
+      const occurrence=fixedOccurrence(s,x,shift(m,-offset),{shift,monthDiff,day});
+      if(occurrence&&occurrence.ref===m)rows.push(occurrence);
+    }
+  }
+  return rows.filter(x => !x.hidden);
+}
+export function investmentValue(s, i, m) {
+  if (m < i.start)
+    return { value: 0, earn: 0, contrib: 0, withdraw: 0, totalEarn: 0 };
+  let value = i.initial,
+    earn = 0,
+    contrib = 0,
+    withdraw = 0,
+    totalEarn = 0;
+  const end = Math.min(240, monthDiff(i.start, m));
+  for (let k = 0; k <= end; k++) {
+    const mon = shift(i.start, k),
+      manual = s.entries.filter(
+        x =>
+          x.type === 'yield' &&
+          x.investment === i.id &&
+          x.date.slice(0, 7) === mon &&
+          x.status === 'paid'
+      );
+    earn = manual.length
+      ? sum(manual)
+      : i.baseline && k===0 ? 0 : Math.round((value * Number(i.rate || 0)) / 100);
+    const incoming = s.entries.filter(
+      x =>
+        x.investment === i.id &&
+        x.date.slice(0, 7) === mon &&
+        x.status === 'paid'
+    );
+    const a = sum(incoming.filter(x => x.type === 'invest')),
+      w = sum(incoming.filter(x => x.type === 'withdraw'));
+    value += earn + a - w;
+    contrib += a;
+    withdraw += w;
+    totalEarn += earn;
+  }
+  return { value, earn, contrib, withdraw, totalEarn };
+}
+export function classifyExpenses(expenses){
+ const owner=x=>x.person===0||x.person==='0'?0:x.person===1||x.person==='1'?1:-1;
+ const shared=expenses.filter(x=>owner(x)===-1);
+ const individual=[0,1].map(i=>expenses.filter(x=>owner(x)===i).reduce((n,x)=>n+Number(x.amount||0),0));
+ const sharedTotal=shared.reduce((n,x)=>n+Number(x.amount||0),0);
+ return {shared,individual,individualTotal:individual[0]+individual[1],sharedTotal,expenseTotal:sharedTotal+individual[0]+individual[1]};
+}
+export function metrics(s, m) {
+  const rows = monthRows(s, m),
+    c = cfg(s, m);
+  const income = rows.filter(x => x.type === 'income');
+  const expenses = rows.filter(x => x.type === 'expense');
+  const {shared,individual,individualTotal,sharedTotal,expenseTotal}=classifyExpenses(expenses);
+  const receivedRows=confirmedIncomeRows(s,m,today());
+  const received = sum(receivedRows),
+    expected = income.reduce((n,x)=>n+Number(x.forecastAmount??x.amount??0),0);
+  const recurring=incomeRecurring(s,m),extraIncome=sum(income.filter(x=>!x.incomeSource)),reviewIncome=incomeReviewRows(s,m);
+  const invest = sum(rows.filter(x => x.type === 'invest')),
+    withdraw = sum(rows.filter(x => x.type === 'withdraw'));
+  const paidShared = sum(
+    shared.filter(x => (x.card ? false : x.status === 'paid'))
+  );
+  const free=received-expenseTotal-invest+withdraw;
+  const projectedFree=expected-expenseTotal-invest+withdraw;
+  const portfolio = s.investments.map(i => investmentValue(s, i, m));
+  return {
+    rows,
+    income,
+    expenses,
+    shared,
+    received,
+    receivedRows,
+    expected,
+    recurring,
+    extraIncome,
+    reviewIncome,
+    individual,
+    individualTotal,
+    sharedTotal,
+    expenseTotal,
+    sharedFixed:sum(shared.filter(x=>x.generated||x.recurringKind==='expense')),
+    invest,
+    withdraw,
+    free,
+    projectedFree,
+    paidShared,
+    portfolio,
+    assets: sum(portfolio, 'value'),
+    earn: sum(portfolio, 'earn'),
+    fixed: sum(expenses.filter(x => x.generated || x.recurringKind==='expense')),
+    cards: sum(expenses.filter(x => x.card)),
+    
+  };
+}
+export function balance(s,m){
+  let accumulated=s.config.initial||0;
+  const start=s.config.start;
+  for(let k=0;k<Math.min(240,Math.max(0,monthDiff(start,m)));k++)accumulated+=metrics(s,shift(start,k)).projectedFree;
+  return {accumulated};
+}
+export const kind = {
+  income: 'Receita',
+  expense: 'Despesa',
+  invest: 'Aporte',
+  withdraw: 'Resgate',
+  yield: 'Rendimento real',
+  payment: 'Pagamento de fatura',
+  transfer: 'Transferência',
+};
+export const exportCSV = rows => {
+  const cell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const csv =
+    '\uFEFF' +
+    [
+      ['Data', 'Descrição', 'Tipo', 'Categoria', 'Valor (R$)', 'Situação'],
+      ...rows.map(x => [
+        x.date,
+        x.name,
+        kind[x.type],
+        x.category,
+        real(x.amount).toFixed(2).replace('.', ','),
+        x.status === 'paid' ? 'Realizado' : 'Pendente',
+      ]),
+    ]
+      .map(r => r.map(cell).join(';'))
+      .join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(
+    new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  );
+  a.download = 'financas-a-dois.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
