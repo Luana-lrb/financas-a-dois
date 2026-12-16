@@ -61,10 +61,10 @@ import { MoneyInput, NumberInput } from './MoneyInput';
 import { InvoiceEditor } from './InvoiceEditor';
 import { BudgetTable } from './BudgetTable';
 import { budgetCategories } from './budgetDetails';
-import { BankImport } from './BankImport';
+import { BankImport } from './BankImport.jsx';
 import { invoiceSummary,accountBalance,accountPosition } from './cardLedger';
 import { Reconcile } from './Reconcile';
-import { CreditAudit } from './CreditAudit';
+import { CreditAudit } from './CreditAudit.jsx';
 import {Colors,Category,ColorPicker,Mark,MonthPicker,FutureCalendar,InstallmentPreview,SetupWizard} from './improvements';
 import {categoryColor,purchasePreview,recurringIncome,limitInfo,displayCardColor,brandColors} from './limits';
 const pages = [

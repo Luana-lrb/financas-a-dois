@@ -3,7 +3,7 @@ import React,{useState,useMemo} from 'react';
 import {Search,SlidersHorizontal,X,Pencil,Trash2,Scissors,ChevronDown} from 'lucide-react';
 import {money,today,monthLabel} from './finance';
 import {Category} from './improvements';
-import {collectPurchases,filterPurchases,frequencyLabel,recurringCancellation} from './cardPurchases';
+import {collectPurchases,filterPurchases,frequencyLabel,recurringCancellation} from './cardPurchases.js';
 const modeLabels={all:'Todas',single:'À vista',installment:'Parceladas',recurring:'Recorrentes'};
 const statusLabels={all:'Todas',planned:'Prevista',open:'Em aberto',paid:'Quitada',review:'A conferir'};
 const defaults={search:'',mode:'all',category:'all',card:'all',person:'all',type:'all',status:'all',history:false};

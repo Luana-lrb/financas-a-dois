@@ -1,5 +1,5 @@
 import {fixedOccurrence} from './cardSchedule';
-import {auditCredit} from './creditAudit';
+import {auditCredit} from './creditAudit.js';
 import {incomeRows,confirmedIncomeRows,incomeLink,incomePendingMatch,incomeExcluded,incomeRecurring,incomeReviewRows} from './incomeSources';
 export const today = () => new Date().toLocaleDateString('sv-SE');
 export const currentMonth = () => today().slice(0, 7);
