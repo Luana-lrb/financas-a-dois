@@ -1162,3 +1162,29 @@ header .fd-mark.header-mark{width:66px!important;height:36px!important;backgroun
 @media(max-width:650px){.income-groups{grid-template-columns:minmax(0,1fr)}.income-month{padding:10px;gap:6px}.income-month strong{font-size:20px}.income-month .field{max-width:48%}.income-row-value>strong{font-size:15px}.income-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.income-fields .field{min-width:0}.income-editor{padding:13px}.income-fields input,.income-fields select{font-size:13px}.income-row small{font-size:10px}}
 
 .income-review-row{border:1px solid var(--line);border-radius:9px;padding:10px;display:grid;gap:7px;min-width:0}.income-review-row>small{color:var(--muted);font-size:11px}.income-review-row .actions{flex-wrap:wrap}.income-review-row .btn{font-size:11px;padding:7px 9px}.income-review-confirm{border:1px solid var(--terracotta);border-radius:9px;padding:12px;background:var(--soft)}.income-review-confirm p{font-size:12px;line-height:1.5}
+
+/* Acesso e segurança da conta */
+.fd-auth { margin-top:16px; text-align:left; min-width:0 }
+.fd-auth fieldset { display:grid; gap:13px; min-width:0; border:0; padding:0; margin:0 }
+.fd-auth .field input { min-height:44px; font-size:16px }
+.fd-secret { position:relative }
+.fd-auth .fd-secret input { padding-right:48px }
+.fd-eye,.fd-link { border:0; background:transparent; color:var(--action); cursor:pointer }
+.fd-eye { position:absolute; inset:0 0 0 auto; width:44px; display:grid; place-items:center; color:var(--muted) }
+.fd-link { display:block; margin:6px auto 0; min-height:44px; font-size:14px; font-weight:600 }
+.fd-link:hover { text-decoration:underline }
+.fd-auth :disabled { opacity:.65; cursor:wait }
+.fd-rules,.fd-notice,.fd-account-row span { font-size:13px; line-height:1.55; color:var(--muted) }
+.fd-notice { padding:12px; margin:10px 0; border:1px solid var(--line); border-radius:10px; background:var(--panel) }
+.fd-actions,.fd-account-row,.fd-account h2 { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.fd-actions { justify-content:flex-end }
+.fd-actions .btn { flex:1 1 auto; min-height:44px; white-space:normal }
+.loginCard .fd-auth .btn { margin-top:4px; width:auto; white-space:normal }
+.fd-account-row { justify-content:space-between }
+.fd-account .fd-auth { max-width:440px }
+.fd-address,.fd-account-row>div,.loginCard { overflow-wrap:anywhere; min-width:0 }
+@media(max-width:480px) {
+  .login { padding:12px; grid-template-columns:minmax(0,1fr) }
+  .loginCard { padding:22px 18px }
+  .fd-actions .btn { flex-basis:100% }
+}
