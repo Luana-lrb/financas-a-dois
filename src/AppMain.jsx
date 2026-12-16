@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, auth } from './supabaseClient';
+import { api, auth, afterReset } from './supabaseClient.js';
+import { AccountSecurity, LoginForm } from './AuthForms.jsx';
+import { expired, familyError } from './authFlow.js';
 import {
   Wallet,
   LayoutDashboard,
@@ -317,26 +319,29 @@ function AppMain() {
     [setup,setSetup]=useState(false),
     [dark, setDark] = useState(localStorage.getItem('f2-dark') === '1'),
     [partner, setPartner] = useState(''),
-    [loginEmail,setLoginEmail]=useState(''),[loginPassword,setLoginPassword]=useState(''),[backupFile,setBackupFile]=useState(null),
+    [backupFile,setBackupFile]=useState(null),
     [sim, setSim] = useState({ initial: 10000, aporte: 1000, rate: 1, n: 12 });
   const load = async () => {
+    let authenticated = false;
     try {
       setErr('');
       const u = await auth.getUser();
-      setUser(u);
       if (u) {
+        authenticated = true;
         const r = await api.get('/api/family');
         setData(r.data);
       }
+      setUser(u);
     } catch (e) {
-      setErr(
-        e?.response?.data?.error || e.message || 'Não foi possível carregar.'
-      );
+      setErr(authenticated && e.message !== expired ? familyError(e.response?.status) : e.message);
       setUser(null);
     }
   };
   useEffect(() => {
-    load();
+    if (afterReset) {
+      history.replaceState(null, '', '/');
+      setUser(null);
+    } else load();
   }, []);
   const notify = x => {
     setToast(x);
@@ -419,17 +424,13 @@ function AppMain() {
           </p>
           {err && <div className="alert">{err}</div>}
           {!user ? (
-            <form onSubmit={async e=>{e.preventDefault();setBusy(true);setErr('');try{await auth.signIn(loginEmail,loginPassword);setLoginPassword('');await load();}catch(e){setErr(e.message);}finally{setBusy(false)}}}>
-              <label className="field">E-mail<input type="email" required autoComplete="email" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)}/></label>
-              <label className="field">Senha<input type="password" required autoComplete="current-password" value={loginPassword} onChange={e=>setLoginPassword(e.target.value)}/></label>
-              <button className="btn primary" type="submit" disabled={busy}>{busy?'Entrando…':'Entrar'}</button>
-            </form>
+            <LoginForm load={load} clear={()=>setErr('')}/>
           ) : (
             <>
               <p>
-                Olá, {user.name || user.email}. Crie seu ambiente financeiro
-                privado. Se você foi convidado, entre com o e-mail autorizado
-                antes de criar uma família.
+                Login confirmado para {user.email}. Nenhuma família vinculada.
+                Se recebeu um convite, confira o endereço autorizado com o titular
+                e verifique o convite novamente antes de criar uma família.
               </p>
               <Btn
                 primary
@@ -918,6 +919,7 @@ function AppMain() {
   );
   const settings = () => (
     <>
+      <AccountSecurity key={user.userId} user={user}/>
       <div className="panel setup-banner"><div><h2>Configuração financeira inicial</h2><p className="footnote">Comece de onde vocês estão, sem recadastrar o passado. {s.setupDone?'Configuração concluída; complemente somente os dados que faltam.':''}</p></div><Btn primary onClick={()=>setSetup(true)}>{s.setupDraft?'Continuar preenchimento':s.setupDone?'Complementar dados':'Iniciar configuração'}</Btn></div>
       <IncomeSettings s={s} month={month} onMonth={setMonth} busy={busy} onSave={next=>save(next,false)} onReview={()=>setIncomeReview(true)} onConfig={()=>open('config',s.config)}/>
       <div className="two">

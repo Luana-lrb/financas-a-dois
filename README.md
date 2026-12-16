@@ -55,3 +55,36 @@ Em seguida autorize o e-mail do segundo integrante em Nosso casal. Ele entra com
 ## 6. Futuras melhorias
 
 Conecte o repositório ao Codex, trabalhe em uma branch, execute os testes e revise as mudanças. Ao mesclar na main, a integração GitHub/Vercel publica a versão. Use Preview com ambiente de teste para mudanças de risco. O plano gratuito tem limites de uso; acompanhe o painel. Mantenha backups JSON periódicos fora do repositório.
+
+## 7. Acesso dos integrantes e recuperação de senha
+
+### Verificar o segundo integrante sem alterar os dados
+
+1. Confirme que a URL pública do Supabase na Vercel pertence ao mesmo projeto em que as duas contas aparecem em **Authentication → Users**. Verifique o endereço exato, confirmação do e-mail, eventual bloqueio e os horários das tentativas em **Authentication → Logs**. Consulte os códigos de erro sem copiar tokens, links, senhas ou dados pessoais para tickets.
+2. A autorização em **Nosso casal** não cria credenciais. Cada pessoa usa seu e-mail e sua própria senha. Uma falha de credenciais acontece antes da consulta da família. Se necessário, use **Esqueci minha senha**. Não exclua, recrie ou troque o identificador de uma conta existente.
+3. Se o login funcionar e o ambiente não aparecer, confira com o titular o endereço autorizado e use **Verificar convite novamente**. Um retorno vazio de `GET /api/family` indica que não foi encontrado vínculo para a sessão. Um 401 exige nova autenticação. Um 403 indica acesso negado. Uma falha de rede ou servidor não comprova ausência de vínculo. Não clique em **Criar minha família** para resolver o acesso de um parceiro. Não edite tabelas ou restaure backups para corrigir login.
+
+### Configurar o Supabase antes da publicação
+
+No projeto correto, abra **Authentication**. Confira os valores existentes antes de salvar.
+
+1. Em **URL Configuration**, defina **Site URL** como `https://financas-a2-kl.vercel.app`. Adicione em **Redirect URLs** o endereço exato `https://financas-a2-kl.vercel.app/reset-password`. Preserve outras entradas legítimas. Evite curingas em produção. O cliente usa a origem atual acrescida de `/reset-password`. Para desenvolvimento, use outro projeto com `http://localhost:5173/reset-password` ou o endereço exato do servidor de teste. Não aponte previews para dados reais. Consulte [URLs de redirecionamento](https://supabase.com/docs/guides/auth/redirect-urls).
+2. Em **Sign In / Providers**, habilite o provedor **Email** com senha. Mantenha **Allow new users to sign up** e **Allow anonymous sign-ins** desativados. Mantenha a confirmação de e-mail e as proteções já configuradas. Verifique a política de senha, o prazo de validade do código de e-mail e os limites de envio. A interface exige pelo menos oito caracteres, não aceita apenas espaços e pede confirmação idêntica. Configure no servidor pelo menos esse mínimo se disponível, sem reduzir exigências mais fortes. O servidor pode recusar senhas adicionais. Veja [segurança de senhas](https://supabase.com/docs/guides/auth/password-security).
+3. Em **Emails → Templates → Reset Password**, confira se o botão abre a URL de confirmação e se o template não aponta para o site antigo. O padrão abaixo funciona com o fluxo implícito do cliente. O Supabase valida o link e redireciona à rota autorizada.
+
+   ```html
+   <h2>Redefinir senha do Finanças a Dois</h2>
+   <p><a href="{{ .ConfirmationURL }}">Escolher nova senha</a></p>
+   <p>Se você não solicitou a troca, ignore este e-mail.</p>
+   ```
+
+   Se um filtro de e-mail consumir o link antes de a pessoa abri-lo, uma alternativa para os pedidos feitos pelo app é usar `href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}"`. A página valida esse código com `verifyOtp` do tipo `recovery`. Teste em ambiente separado, inclusive se houver envios pelo painel sem RedirectTo. Desative rastreamento de cliques no provedor. Nunca compartilhe o link ou o fragmento. Consulte [templates oficiais](https://supabase.com/docs/guides/auth/auth-email-templates).
+4. Em **Rate Limits** e **Emails → SMTP Settings**, confira a entrega. O [SMTP padrão](https://supabase.com/docs/guides/auth/auth-smtp) é para testes e restringe os destinatários aos membros da equipe da organização Supabase. Estar em **Users** e no casal não basta. Os [limites documentados](https://supabase.com/docs/guides/auth/rate-limits) incluem dois e-mails por hora por projeto no serviço embutido e, por padrão, 60 segundos entre pedidos de recuperação do mesmo usuário. Confira os limites atuais no painel. A mensagem neutra da tela não comprova entrega.
+5. Para enviar a destinatários fora da equipe, configure SMTP próprio. Não conceda permissões administrativas ao parceiro para contornar a restrição. Prefira um serviço existente ou uma cota gratuita que aceite os dois destinatários. Confira domínio, remetente verificado, limites e custos antes de ativar. Em **SMTP Settings**, habilite SMTP personalizado, informe remetente, nome, host, porta, usuário e senha fornecidos pelo serviço. Configure SPF e DKIM conforme as instruções dele. Guarde credenciais somente no painel do provedor e no Supabase. Não coloque segredos na Vercel com prefixo VITE_, no Git ou no navegador. Não contrate plano pago sem autorização.
+
+### Validar com contas fictícias e projeto isolado
+
+- Use Node 22, `npm test` e `npm run build`. Para testar as funções, use `npx vercel dev` ou Preview com variáveis de teste. Verifique os dois integrantes e registre apenas IDs fictícios, vínculo e revisão para comparar antes e depois.
+- Teste Enter, olho, espaços no endereço, senha incorreta, envio repetido e a resposta neutra de recuperação. Abra o e-mail em uma aba com e sem sessão normal. A rota deve mostrar a conta recuperada, nunca o dashboard. Atualize a aba e confirme que a recuperação continua. O formulário usa uma sessão separada por aba, com prazo local de 15 minutos após validação. O prazo do link no e-mail é definido pelo Supabase.
+- Confira link expirado, usado, acesso direto sem link, confirmação divergente e senha fraca. Após salvar, confira o retorno ao login, a recusa da senha antiga e a entrada com a nova. A sessão de recuperação deve ser encerrada. Verifique o [fluxo oficial de recuperação](https://supabase.com/docs/reference/javascript/auth-resetpasswordforemail).
+- Em **Configurações → Minha conta e segurança**, teste cancelar, senha atual inválida e troca correta. A reautenticação usa um cliente temporário em memória. Confira o acesso do outro integrante e a mesma família, identificadores, revisão e totais. Não faça esses testes de alteração de senha nas contas reais.
