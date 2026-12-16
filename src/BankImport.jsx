@@ -3,7 +3,7 @@ import React,{useState} from 'react';
 import {money,monthRows,shift,id,sum,today} from './finance';
 import {MoneyInput} from './MoneyInput';
 import {normalize} from './nubank';
-import {readDocument,validMonth,reconciliation,categoryFor} from './bankImport';
+import {readDocument,validMonth,reconciliation,categoryFor} from './bankImport.js';
 const kinds={review:'Revisar natureza',expense:'Despesa / compra',income:'Receita',payment:'Pagamento de fatura',refund:'Estorno / reembolso',transfer:'Transferência entre contas',invest:'Aporte',withdraw:'Resgate'};
 const options=(xs,none='Selecionar')=><><option value="">{none}</option>{xs.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</>;
 const diffDays=(a,b)=>Math.abs(new Date(a)-new Date(b))/86400000;

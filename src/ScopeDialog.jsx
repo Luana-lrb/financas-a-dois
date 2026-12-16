@@ -3,7 +3,7 @@ import React,{useState} from 'react';
 import {X,AlertTriangle,CalendarDays} from 'lucide-react';
 import {money,monthLabel} from './finance';
 import {MoneyInput} from './MoneyInput';
-import {personKey} from './cardPurchases';
+import {personKey} from './cardPurchases.js';
 import {resolveScoped,scopedPlan,scopedPatch,scopeLimitWarnings} from './scopedPurchase';
 export function ScopeDialog({s,request,busy,error,onClose,onSave,onAdvanced}){
  const target=resolveScoped(s,request.row,request.month);

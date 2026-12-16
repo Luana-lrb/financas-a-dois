@@ -3,7 +3,7 @@ import {monthRows,shift,monthDiff,day,today,cardCredit} from './finance';
 import {fixedOccurrence} from './cardSchedule';
 import {isInstallment,installmentsByMonth,limitInfo} from './limits';
 import {billMonths,omitBills} from './purchaseCorrection';
-import {linkedSeries,purchaseSituation,personKey} from './cardPurchases';
+import {linkedSeries,purchaseSituation,personKey} from './cardPurchases.js';
 export function resolveScoped(s,row,month){
  const selected=monthRows(s,month).find(x=>x.type==='expense'&&x.card===row.card&&(x.id===row.id||x.source===row.id||x.id===row.source));
  if(!selected)return null;
