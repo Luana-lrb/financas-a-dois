@@ -1,3 +1,4 @@
+import {uniqueCardEntries,installmentCents} from '../src/cardSchedule.js';
 function monthOffset(m, n) {
     const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
@@ -92,18 +93,17 @@ const recurringIncome = incomeRecurring;
 const isInstallment = (x) => x.type === 'expense' && !!x.card && x.cardMode !== 'single' && x.cardMode !== 'recurring' && Number(x.originalParts || x.parts || 1) > 1;
 function installmentsByMonth(s) {
     const totals = {};
-    for (const x of s.entries || []) {
+    for (const x of uniqueCardEntries(s.entries || [])) {
         if (!isInstallment(x))
             continue;
         const count = Number(x.parts || 1);
         if (!Number.isInteger(count) || count < 1 || count > 120)
             continue;
-        const base = Math.floor(x.amount / count);
         for (let i = 0; i < count; i++) {
             const m = monthOffset(x.first || x.date.slice(0, 7), i);
             if (x.excludedBillMonths?.includes(m))
                 continue;
-            totals[m] = (totals[m] || 0) + (x.installmentEdits?.[m]?.amount ?? x.installmentActuals?.[m] ?? (i === count - 1 ? x.amount - base * (count - 1) : base));
+            totals[m] = (totals[m] || 0) + installmentCents(x,m,i,count);
         }
     }
     return totals;

@@ -30,7 +30,7 @@ export function BudgetTable({categories,state,month,expenses,closed,onEdit,Progr
             {items.length?<table className="budget-detail-table"><thead><tr><th scope="col">Descrição</th><th scope="col">Tipo de despesa</th><th scope="col">Situação</th><th scope="col" className="budget-value">Valor</th></tr></thead>
               <tbody>{items.map((item,i)=>{
                 const type=expenseType(item),bill=bills.get(item.card),status=expenseStatus(item,asOf);
-                const partial=item.card&&bill&&bill.paid>0&&bill.paid<bill.charges;
+                const partial=item.card&&bill&&bill.paid>0&&bill.unpaid>0;
                 return <tr key={(item.id||item.source||'item')+'-'+i}>
                   <td><b>{item.name}</b>{type==='Parcelada'&&item.part&&<small className="muted"> · {item.part}/{item.originalParts||item.parts}</small>}{item.card&&<small className="budget-card-name">{state.cards.find(c=>c.id===item.card)?.name||'Cartão'}</small>}</td>
                   <td data-label="Tipo"><span className={'budget-type '+(type==='Fixa'?'fixed-type':type==='Parcelada'?'installment-type':'variable-type')}>{type}</span></td>

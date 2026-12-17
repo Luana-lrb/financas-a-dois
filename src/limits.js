@@ -1,3 +1,4 @@
+import {uniqueCardEntries,installmentCents} from './cardSchedule.js';
 
 // Display-only palette; saved custom category colors remain untouched.
 export const brandColors={navy:'#2C3B4D',paper:'#EEE9DF',oatmeal:'#C9C1B1',action:'#FFB162',clay:'#A35139',deep:'#1B2632',neutral:'#8B8490'};
@@ -18,15 +19,14 @@ export const recurringIncome=incomeRecurring;
 export const isInstallment=x=>x.type==='expense'&&!!x.card&&x.cardMode!=='single'&&x.cardMode!=='recurring'&&Number(x.originalParts||x.parts||1)>1;
 export function installmentsByMonth(s){
   const totals={};
-  for(const x of s.entries||[]){
+  for(const x of uniqueCardEntries(s.entries||[])){
     if(!isInstallment(x))continue;
     const count=Number(x.parts||1);
     if(!Number.isInteger(count)||count<1||count>120)continue;
-    const base=Math.floor(x.amount/count);
     for(let i=0;i<count;i++){
       const m=monthOffset(x.first||x.date.slice(0,7),i);
       if(x.excludedBillMonths?.includes(m))continue;
-      totals[m]=(totals[m]||0)+(x.installmentEdits?.[m]?.amount??x.installmentActuals?.[m]??(i===count-1?x.amount-base*(count-1):base));
+      totals[m]=(totals[m]||0)+installmentCents(x,m,i,count);
     }
   }
   return totals;

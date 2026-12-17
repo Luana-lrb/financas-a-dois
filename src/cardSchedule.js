@@ -22,3 +22,25 @@ export function fixedOccurrence(s,x,m,{shift,monthDiff,day}){
  }
  return result;
 }
+// A mesma identidade importada pode vir do extrato, da fatura ou de uma restauração.
+// Sem identificador comum, semelhança de valor ou descrição só gera aviso.
+export function uniqueCardEntries(entries,onRepeat=()=>{}){
+ const ids=new Set(), keys=new Set()
+ return entries.filter(x=>{
+   if(!x.card || !['expense','payment'].includes(x.type))return true
+   if(x.hidden)return false
+   const tags=[x.importFingerprint,x.nubankImportKey,...(x.linkedImports||[])].filter(Boolean)
+     .map(k=>JSON.stringify([x.card,x.type,k]))
+   if(x.recurringOccurrenceId)tags.push(JSON.stringify([x.card,'occurrence',x.recurringOccurrenceId]))
+   if(ids.has(x.id)||tags.some(k=>keys.has(k))){onRepeat(x);return false}
+   ids.add(x.id)
+   tags.forEach(k=>keys.add(k))
+   return true
+ })
+}
+
+export function installmentCents(x,month,index,count){
+ const base=Math.trunc(x.amount/count)
+ return x.installmentEdits?.[month]?.amount ?? x.installmentActuals?.[month] ??
+   (index===count-1?x.amount-base*(count-1):base)
+}

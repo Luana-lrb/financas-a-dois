@@ -1424,7 +1424,7 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
     incomeSources:{name:'',amount:0,person:'shared',category:'Outras receitas',due:5,start:month,end:'',account:''},
     config: {...s.config,installmentLimit:s.config.installmentLimit??10,installmentMode:s.config.installmentMode||'block'},
   };
-  const [f, setF] = useState({ ...defaults[coll], ...r, ...(coll==='entries'?{parts:Math.max(1,Number(r.parts)||1),method:r.type==='payment'?(r.method||'PIX'):r.card?'Cartão de crédito':r.method||'PIX',cardMode:r.cardMode==='recurring'?'recurring':Number(r.originalParts||r.parts||1)>1?'installment':'single',...(r.generated&&r.card?{date:r.chargeDate||r.date,first:r.ref||r.first||month}:{}),...(r.type==='payment'?{billMonth:r.billMonth||r.date?.slice(0,7)||month}:{})}:{}) }),
+  const [f, setF] = useState({ ...defaults[coll], ...r, ...(coll==='entries'?{parts:Math.max(1,Number(r.parts)||1),method:r.type==='payment'?(r.method||'PIX'):r.card?'Cartão de crédito':r.method||'PIX',cardMode:r.cardMode==='recurring'?'recurring':Number(r.originalParts||r.parts||1)>1?'installment':'single',...(r.generated&&r.card?{date:r.chargeDate||r.date,first:r.ref||r.first||month}:{}),...(r.type==='payment'?{billMonth:r.billMonth||(r.id?'':r.date?.slice(0,7)||month)}:{})}:{}) }),
     [local, setLocal] = useState('');
   const creditPurchase = coll==='entries' && f.type==='expense' && f.method==='Cartão de crédito';
   const binding = cardBinding(s,f.card);

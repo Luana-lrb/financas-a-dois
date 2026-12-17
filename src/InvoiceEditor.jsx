@@ -8,13 +8,12 @@ import {omitBills} from './purchaseCorrection';
 
 export function InvoiceEditor({state:s,cardId,month,busy,error,onClose,onSave,onEditPurchase,onScopeDelete}){
   const card=s.cards.find(x=>x.id===cardId);
-  const original=invoicePayments(s,cardId,month);
-  const [payments,setPayments]=useState(()=>original.map(x=>({...x,billMonth:x.billMonth||x.date.slice(0,7)})));
+  const original=invoicePayments(s,cardId,month).filter(x=>x.billMonth);
+  const [payments,setPayments]=useState(()=>original.map(x=>({...x})));
   const [problem,setProblem]=useState('');
   const [dirty,setDirty]=useState(false);
   const [removed,setRemoved]=useState([]);
   const closed=s.closed.includes(month);
-  const charges=monthRows(s,month).filter(x=>x.type==='expense'&&x.card===cardId&&!removed.includes(x.id));
   const originalIdsForPreview=new Set(original.map(x=>x.id));
   const applyRemoved=next=>{
     for(const x of monthRows(s,month).filter(x=>x.card===cardId&&x.type==='expense'&&removed.includes(x.id))){
@@ -23,12 +22,13 @@ export function InvoiceEditor({state:s,cardId,month,busy,error,onClose,onSave,on
     }
     return next;
   };
-  const preview=applyRemoved({...s,overrides:{...s.overrides},entries:[...s.entries.filter(x=>!originalIdsForPreview.has(x.id)),...payments.filter(x=>x.date&&x.billMonth&&x.amount>0)]});
+  const preview=applyRemoved({...s,overrides:{...s.overrides},entries:[...s.entries.filter(x=>!originalIdsForPreview.has(x.id)),...payments.filter(x=>x.date&&x.amount>0)]});
   const detail=invoiceSummary(preview,card,month);
+  const charges=detail.rows.filter(x=>!detail.forecasts.includes(x));
   const total=detail.final;
   const outstanding=detail.remaining;
   const current=payments.filter(x=>x.card===cardId&&x.billMonth===month);
-  const paid=sum(current.filter(x=>x.status==='paid'&&x.date<=today()&&(!detail.q||x.date>detail.q.issue)));
+  const paid=detail.paid;
   const pending=sum(current.filter(x=>x.status!=='paid'||x.date>today()));
   const status=outstanding===0?(detail.covered?'Abrangida por fatura posterior':detail.reference?.apply||detail.confirmed?'Saldo conferido':'Sem saldo em aberto identificado'):paid>0?'Parcialmente paga':'Em aberto';
   const set=(pid,key,value)=>{
@@ -52,13 +52,13 @@ export function InvoiceEditor({state:s,cardId,month,busy,error,onClose,onSave,on
     if(payments.some(x=>!Number.isSafeInteger(x.amount)||x.amount<=0||!x.date||!/^\d{4}-(0[1-9]|1[0-2])$/.test(x.billMonth)||!s.cards.some(c=>c.id===x.card)||!['paid','pending'].includes(x.status))){setProblem('Preencha os valores positivos, as datas e os cartões de todos os pagamentos.');return;}
     for(const before of original){
       const after=payments.find(x=>x.id===before.id);
-      if(locked(before)&&(!after||JSON.stringify({...before,billMonth:before.billMonth||before.date.slice(0,7)})!==JSON.stringify(after))){
+      if(locked(before)&&(!after||JSON.stringify(before)!==JSON.stringify(after))){
         setProblem('Há um pagamento em período encerrado. Reabra o período correspondente em Relatórios.');return;
       }
     }
     for(const after of payments){
       const before=original.find(x=>x.id===after.id);
-      const changed=!before||JSON.stringify({...before,billMonth:before.billMonth||before.date.slice(0,7)})!==JSON.stringify(after);
+      const changed=!before||JSON.stringify(before)!==JSON.stringify(after);
       if(changed&&locked(after)){setProblem('A data do pagamento ou o mês da fatura está encerrado. Reabra o período em Relatórios.');return;}
     }
     const originalIds=new Set(original.map(x=>x.id));
@@ -72,15 +72,21 @@ export function InvoiceEditor({state:s,cardId,month,busy,error,onClose,onSave,on
       {(problem||error)&&<div className="alert">{problem||error}</div>}
       {closed&&<div className="notice">Mês encerrado. Reabra em Relatórios para editar.</div>}
       <div className="invoice-metrics">
-        <div><span>Total da fatura</span><strong>{money(total)}</strong></div>
-        <div><span>Pago</span><strong>{money(paid)}</strong></div>
+        <div><span>Total líquido</span><strong>{money(total)}</strong></div>
+        <div><span>Pagamentos aplicados</span><strong>{money(paid)}</strong></div>
         <div><span>Saldo em aberto identificado</span><strong>{money(outstanding)}</strong></div>
         <div><span>Situação calculada</span><strong className="invoice-status">{status}</strong></div>
       </div>
-      {paid>total&&<p className="footnote">Crédito excedente nesta fatura: {money(paid-total)}.</p>}
+      <p className="footnote">Base bruta {money(detail.charges)} · Créditos e estornos {money(detail.credits)} · Quitação conferida {money(detail.settled)}.</p>
+      {detail.base>0&&<p className="footnote">A base inclui {money(detail.base)} de saldo consolidado. Os registros cobertos pelo documento não são somados novamente.</p>}
+      {detail.recorded!==paid&&<p className="notice">Pagamentos registrados {money(detail.recorded)}. Confira antecipações, referências e vínculos em Limite e conciliação.</p>}
+      {!!detail.forecasts.length&&<details className="dash-more"><summary>Previsões fora do total líquido · {money(detail.forecast)}</summary>
+        {detail.forecasts.map(x=><div className="line" key={x.id}><span>{x.name}</span><b>{money(x.amount)}</b></div>)}
+      </details>}
       {detail.reference&&<p className="footnote">Referência bancária: {money(detail.reference.amount)} em {detail.reference.date}. Pagamentos incluídos em uma referência adotada não são abatidos duas vezes. O saldo em aberto acima usa o mesmo cálculo do cartão.</p>}
-      <p className="footnote">Edite os pagamentos abaixo. O total da fatura vem das compras e parcelas vinculadas ao cartão; pagamentos não são somados às despesas. Um pagamento previsto só reduz o saldo quando marcado como realizado.</p>
+      <p className="footnote">O saldo desconta do total líquido somente pagamentos aplicados até hoje. Pagamentos não entram nas despesas.</p>
       <div className="sectionhead"><h3>Pagamentos registrados</h3><button type="button" className="btn" disabled={closed||busy} onClick={add}><Plus size={15}/> Adicionar pagamento</button></div>
+      {detail.ledger.payments.some(p=>p.unlinked&&p.month===month)&&<p className="notice">Há pagamento sem vínculo no mês. Confira em Limite e conciliação → Limite utilizado → Pagamentos registrados antes de registrar outra baixa.</p>}
       {!payments.length&&<div className="empty">Nenhum pagamento registrado para esta fatura.</div>}
       {payments.map((x,i)=>{
         const before=original.find(p=>p.id===x.id);

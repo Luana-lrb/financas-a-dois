@@ -1197,3 +1197,17 @@ header .fd-mark.header-mark{width:66px!important;height:36px!important;backgroun
   .cp-dates .field:nth-child(-n+2){grid-column:1/-1}
   .cp-dates .field :is(select,input){min-height:44px;font-size:12px;padding:6px}
 }
+
+.bill-audit{min-width:0;margin:12px 0 18px;font-size:13px}
+.bill-audit h3{margin:16px 0 8px;font-size:15px}
+.bill-audit .formgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+.bill-audit .formgrid>div,.audit-row span,.audit-group summary span{min-width:0;overflow-wrap:anywhere}
+.bill-audit small{display:block;color:var(--muted);margin-top:4px}
+.bill-audit [role=status]{font-weight:600;margin-top:4px}
+.audit-group{border-bottom:1px solid var(--line)}
+.audit-row,.audit-group summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0}
+.audit-group summary{cursor:pointer;min-height:42px}
+.audit-group summary span::before{content:"＋ ";color:var(--muted)}
+.audit-group[open] summary span::before{content:"− "}
+.audit-group .audit-row{padding:8px;background:var(--panel);border-radius:6px}
+.audit-row b,.audit-group b{white-space:nowrap;font-variant-numeric:tabular-nums}

@@ -1,4 +1,4 @@
-import {fixedOccurrence} from './cardSchedule.js';
+import {fixedOccurrence,uniqueCardEntries,installmentCents} from './cardSchedule.js';
 import {auditCredit,invoiceStatus} from './creditAudit.js';
 import {incomeRows,confirmedIncomeRows,incomeLink,incomePendingMatch,incomeExcluded,incomeRecurring,incomeReviewRows} from './incomeSources.js';
 export const today = () => new Date().toLocaleDateString('sv-SE');
@@ -78,27 +78,28 @@ export function monthRows(s, m, credits = new Map()) {
     if (row.type !== 'expense' || !row.card) continue
     if (!credits.has(row.card)) credits.set(row.card,cardCredit(s,row.card))
     const {account} = cardBinding(s,row.card)
-    if (row.cardMode === 'recurring') row.posted = row.posted === true || row.status === 'paid'
+    if (row.cardMode === 'recurring') row.posted = row.posted === true
     row.status = invoiceStatus(credits.get(row.card),row)
     if (account) row.account = account.id
   }
-  return rows
+  return rows.filter(row=>row.type!=='expense'||!row.card||!credits.get(row.card).duplicates.has(row.id+'|'+m))
 }
 // Projeções de valores e extratos não precisam executar a auditoria para cada mês.
 export function scheduledRows(s, m) {
   const rows = [];
-  for (const x of s.entries) {
+  const entries=uniqueCardEntries(s.entries);
+  const occurrences=new Set(entries.map(x=>x.recurringOccurrenceId).filter(Boolean));
+  for (const x of entries) {
     if(x.type==='income'&&(incomeExcluded(x)||incomeLink(s,x)||incomePendingMatch(s,x)))continue;
     if (x.type === 'expense' && x.card) {
       const p = monthDiff(x.first || x.date.slice(0, 7), m),
         count = Math.max(1,Number(x.parts)||1);
       if (p >= 0 && p < count && !x.excludedBillMonths?.includes(m)) {
-        const base = Math.floor(x.amount / count);
         rows.push({
           ...x,
           ...x.installmentEdits?.[m],
           source: x.id,
-          amount: x.installmentEdits?.[m]?.amount ?? x.installmentActuals?.[m] ?? (p === count - 1 ? x.amount - base * (count - 1) : base),
+          amount: installmentCents(x,m,p,count),
           part: p + 1 + Number(x.paidBefore || 0),
           parts: x.originalParts || count,
           ref: m,
@@ -112,7 +113,7 @@ export function scheduledRows(s, m) {
   for(const x of s.fixed){
     for(let offset=0;offset<=2;offset++){
       const occurrence=fixedOccurrence(s,x,shift(m,-offset),{shift,monthDiff,day});
-      if(occurrence&&occurrence.ref===m)rows.push(occurrence);
+      if(occurrence&&occurrence.ref===m&&!occurrences.has(occurrence.id))rows.push(occurrence);
     }
   }
   return rows.filter(x => !x.hidden);
