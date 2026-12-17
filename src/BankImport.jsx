@@ -1,6 +1,6 @@
 
 import React,{useState} from 'react';
-import {money,monthRows,shift,id,sum,today} from './finance';
+import {money,scheduledRows as monthRows,shift,id,sum,today} from './finance';
 import {MoneyInput} from './MoneyInput';
 import {normalize} from './nubank';
 import {readDocument,validMonth,reconciliation,categoryFor} from './bankImport.js';

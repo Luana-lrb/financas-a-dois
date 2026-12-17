@@ -13,6 +13,6 @@ export function installmentValue(x,m,shift){
 export function replacementFields(row,old,cut){
   // New entry must not inherit import identities or initial-balance flags.
   const fields={};
-  for(const k of ['name','amount','date','category','person','status','method','card','account','notes','first','firstBillDay','cardMode','recurrenceFrequency','recurrenceEnd'])if(row[k]!==undefined)fields[k]=row[k];
-  return {...fields,type:'expense',parts:1,originalParts:1,paidBefore:0,convertedFrom:old.id,convertedFromMonth:cut,creditForecast:row.status!=='paid'};
+  for(const k of ['name','amount','date','category','person','status','posted','method','card','account','notes','first','firstBillDay','cardMode','recurrenceFrequency','recurrenceEnd'])if(row[k]!==undefined)fields[k]=row[k];
+  return {...fields,type:'expense',parts:1,originalParts:1,paidBefore:0,convertedFrom:old.id,convertedFromMonth:cut,creditForecast:row.cardMode==='recurring'&&!row.posted};
 }

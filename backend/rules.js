@@ -113,6 +113,25 @@ function limitInfo(s, m, totals = installmentsByMonth(s)) {
     return { m, income, limit, total, remaining: limit - total, pct: income ? total / income * 100 : 0, usage: limit ? total / limit * 100 : total ? Infinity : 0 };
 }
 function validatePurchases(previous, next) {
+    // Não condicionar gravações não relacionadas à correção de vínculos antigos.
+    const accounts = new Set(next.accounts.map(a => a.id));
+    const cards = new Map(next.cards.map(c => [c.id,c]));
+    for (const c of next.cards) {
+        if (c.account && !accounts.has(c.account) && previous.cards.find(p=>p.id===c.id)?.account !== c.account)
+            return 'Conta vinculada ao cartão inválida.';
+    }
+    for (const collection of ['entries','fixed']) {
+        const existing = new Map(previous[collection].map(x=>[x.id,x]));
+        for (const x of next[collection]) {
+            if (collection==='entries' && x.type!=='expense') continue;
+            if (x.method!=='Cartão de crédito' || x.setupImported || x.nubankImportKey || x.importFingerprint || x.importedObligation) continue;
+            const old = existing.get(x.id);
+            if (old && old.method===x.method && old.card===x.card && old.account===x.account) continue;
+            const card = cards.get(x.card);
+            if (!card || !accounts.has(card.account) || card.account!==x.account)
+                return 'Confira o cartão e sua conta bancária vinculada.';
+        }
+    }
     if (!Number.isFinite(Number(next.config.installmentLimit ?? 10)) || Number(next.config.installmentLimit ?? 10) < 0 || Number(next.config.installmentLimit ?? 10) > 100)
         return 'Limite de parcelas inválido.';
     for (const x of next.entries) {

@@ -13,7 +13,7 @@ export function monthOffset(m,n){
   const d=new Date(Number(m.slice(0,4)),Number(m.slice(5,7))-1+n,1);
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
 }
-import {incomeRecurring} from './incomeSources';
+import {incomeRecurring} from './incomeSources.js';
 export const recurringIncome=incomeRecurring;
 export const isInstallment=x=>x.type==='expense'&&!!x.card&&x.cardMode!=='single'&&x.cardMode!=='recurring'&&Number(x.originalParts||x.parts||1)>1;
 export function installmentsByMonth(s){

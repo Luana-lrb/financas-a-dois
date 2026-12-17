@@ -1,3 +1,15 @@
+// A alocação parcial serve para o limite, não comprova a quitação de uma compra.
+export function invoiceStatus(credit, row) {
+  const month = row.ref
+  const item = credit.items.find(i => i.month === month && i.id === row.id)
+  const bill = credit.bills.find(b => b.month === month)
+  if (!item || item.amount <= 0 || bill?.unpaid > 0) return 'pending'
+  if (!item.excluded) return bill?.charges > 0 ? 'paid' : 'pending'
+  // Uma fatura posterior pode incorporar a dívida antiga sem provar sua quitação.
+  if (item.coveredBy === month) return 'paid'
+  return 'pending'
+}
+
 // Auditoria de crédito em centavos; sem efeitos colaterais sobre os registros.
 export function auditCredit(s,cardId,asOf,{shift,monthDiff,day,fixedOccurrence}){
   const card=s.cards.find(c=>c.id===cardId)||{};
@@ -85,7 +97,7 @@ export function auditCredit(s,cardId,asOf,{shift,monthDiff,day,fixedOccurrence})
   if(snapshot){
     for(const x of raw){
       if(!x.excluded&&x.month<=anchorMonth&&(!x.date||x.date<=issue||x.origin==='Configuração inicial'||x.opening)){
-        x.remaining=0;x.excluded='Já abrangido pelo resumo oficial de '+anchorMonth+'; não indica quitação individual';
+        x.remaining=0;x.coveredBy=anchorMonth;x.excluded='Já abrangido pelo resumo oficial de '+anchorMonth+'; não indica quitação individual';
       }
     }
     const q=snapshot.summary;
@@ -106,7 +118,7 @@ export function auditCredit(s,cardId,asOf,{shift,monthDiff,day,fixedOccurrence})
     }
     appliedRefs.set(m,r);
     for(const x of items.filter(x=>x.month===m&&!x.excluded&&(!x.date||x.date<=r.date))){
-      x.remaining=0;x.excluded='Abrangido pelo saldo bancário confirmado em '+r.date;
+      x.remaining=0;x.coveredBy=m;x.excluded='Abrangido pelo saldo bancário confirmado em '+r.date;
     }
     if(r.amount>0)items.push({key:'bank-reference|'+m,id:'',name:'Saldo em aberto confirmado no banco',month:m,date:r.date,amount:r.amount,remaining:r.amount,part:1,total:1,origin:'Conciliação bancária',excluded:'',reductions:[],official:true});
     const independent=raw.filter(x=>x.month===m&&x.date<=r.date).reduce((n,x)=>n+x.amount,0);

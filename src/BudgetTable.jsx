@@ -1,7 +1,7 @@
 
 import React,{useState} from 'react';
 import {ChevronDown,ChevronRight,Pencil} from 'lucide-react';
-import {money,sum,today,invoicePayments} from './finance';
+import {money,today,cardCredit} from './finance';
 import {expenseType,expenseStatus} from './budgetDetails';
 import {Category} from './improvements';
 
@@ -9,10 +9,7 @@ export function BudgetTable({categories,state,month,expenses,closed,onEdit,Progr
   const [expanded,setExpanded]=useState(()=>new Set());
   const toggle=name=>setExpanded(previous=>{const next=new Set(previous);if(next.has(name))next.delete(name);else next.add(name);return next;});
   const asOf=today();
-  const bills=new Map(state.cards.map(c=>[c.id,{
-    charges:sum(expenses.filter(x=>x.card===c.id)),
-    paid:sum(invoicePayments(state,c.id,month).filter(x=>x.status==='paid'&&x.date<=asOf))
-  }]));
+  const bills=new Map(state.cards.map(c=>[c.id,cardCredit(state,c.id,asOf).bills.find(b=>b.month===month)]));
   return <div className="tablewrap budget-table-wrap"><table className="budget-table">
     <thead><tr>{['Categoria','Planejado','Realizado/comprometido','Restante','Utilização',''].map((h,i)=><th key={i} scope="col">{h}</th>)}</tr></thead>
     <tbody>{categories.map((x,index)=>{
@@ -32,12 +29,12 @@ export function BudgetTable({categories,state,month,expenses,closed,onEdit,Progr
             <div className="budget-detail-heading"><b>Despesas de {x.name}</b><span>{items.length} lançamento(s) no mês</span></div>
             {items.length?<table className="budget-detail-table"><thead><tr><th scope="col">Descrição</th><th scope="col">Tipo de despesa</th><th scope="col">Situação</th><th scope="col" className="budget-value">Valor</th></tr></thead>
               <tbody>{items.map((item,i)=>{
-                const type=expenseType(item),bill=bills.get(item.card),status=expenseStatus(item,asOf,bill);
+                const type=expenseType(item),bill=bills.get(item.card),status=expenseStatus(item,asOf);
                 const partial=item.card&&bill&&bill.paid>0&&bill.paid<bill.charges;
                 return <tr key={(item.id||item.source||'item')+'-'+i}>
                   <td><b>{item.name}</b>{type==='Parcelada'&&item.part&&<small className="muted"> · {item.part}/{item.originalParts||item.parts}</small>}{item.card&&<small className="budget-card-name">{state.cards.find(c=>c.id===item.card)?.name||'Cartão'}</small>}</td>
                   <td data-label="Tipo"><span className={'budget-type '+(type==='Fixa'?'fixed-type':type==='Parcelada'?'installment-type':'variable-type')}>{type}</span></td>
-                  <td data-label="Situação"><span title={partial?'Fatura parcialmente paga: não há identificação de qual compra foi quitada.':item.card?'Situação baseada no pagamento da fatura.':undefined} className={'budget-status '+(status==='Paga'?'paid-status':status==='Prevista'?'planned-status':'pending-status')}>{status}</span>{partial&&<small className="budget-card-name">Fatura parcial</small>}</td>
+                  <td data-label="Situação"><span title={partial?'Fatura parcialmente paga: não há identificação de qual compra foi quitada.':item.card?'Situação baseada no pagamento da fatura.':undefined} className={'budget-status '+(status==='Pago'?'paid-status':status==='Prevista'?'planned-status':'pending-status')}>{status}</span>{partial&&<small className="budget-card-name">Fatura parcial</small>}</td>
                   <td data-label="Valor" className="budget-value amount">{money(item.amount)}</td>
                 </tr>;
               })}</tbody>

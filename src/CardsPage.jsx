@@ -1,7 +1,7 @@
 
 import React,{useState} from 'react';
 import {CreditCard,Plus,Pencil,Trash2,ChevronDown,ChevronRight,CalendarDays,Info,X,AlertTriangle,Scissors} from 'lucide-react';
-import {money,today,currentMonth,shift,day,monthLabel,monthRows,cardCredit,invoicePayments,sum} from './finance';
+import {money,today,currentMonth,shift,day,monthLabel,monthRows,cardCredit,invoicePayments,sum,cardBinding} from './finance';
 import {invoiceSummary} from './cardLedger';
 import {CreditAudit} from './CreditAudit.jsx';
 import {CardPurchases} from './CardPurchases.jsx';
@@ -18,6 +18,7 @@ function Line({label,amount}){return <div className="cc-line"><span>{label}</spa
 function Fold({title,sub,children,className=''}){return <details className={'cc-fold '+className}><summary><span>{title}{sub&&<small>{sub}</small>}</span><ChevronDown size={16}/></summary><div className="cc-fold-body">{children}</div></details>}
 function Action({icon:Icon,label,onClick,disabled,danger}){return <button type="button" className={'cc-icon '+(danger?'danger':'')} title={label} aria-label={label} onClick={onClick} disabled={disabled}><Icon size={16}/></button>}
 function CardSummary({s,card,month,credit,busy,closed,onEditCard,onRemoveCard,onInvoice,onPayment,onSaveReview,onEditPayment}){
+ const binding=cardBinding(s,card.id);
  const detail=invoiceSummary(s,card,month);
  const charges=detail.final,paid=detail.paid;
  const pending=sum(invoicePayments(s,card.id,month).filter(x=>x.status!=='paid'||x.date>today()));
@@ -27,6 +28,7 @@ function CardSummary({s,card,month,credit,busy,closed,onEditCard,onRemoveCard,on
  const billStatus=detail.remaining===0?(detail.covered?'Em fatura posterior':detail.reference?.apply||detail.confirmed?'Conferida':detail.audited?.charges>0?'Sem saldo em aberto':'Sem dívida identificada'):paid>0?'Parcialmente paga':'Em aberto';
  return <article className="panel cc-card" style={{'--card-color':displayCardColor(card.color)}}>
   <div className="cc-card-head"><span className="cc-card-icon"><CreditCard size={20}/></span><div className="cc-card-name"><h2>{card.name}</h2><small>{[card.bank,s.config.names[Number(card.holder)]].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i&&x!==card.name).join(' · ')||'Cartão de crédito'}</small></div><div className="cc-actions"><Action icon={Pencil} label={'Editar cartão '+card.name} onClick={()=>onEditCard(card)} disabled={busy}/><Action icon={Trash2} danger label={'Excluir cartão '+card.name} onClick={()=>onRemoveCard(card)} disabled={busy}/></div></div>
+  <small className="footnote">{binding.account?'Conta vinculada · '+binding.account.name:'Edite o cartão para vincular uma conta bancária.'}</small>
   <div className="cc-limit"><div className="cc-primary-label"><span>Limite disponível</span><Info size={13} aria-label="Estimado na data atual"/></div><strong className={credit.available<0?'cc-negative':''}>{money(credit.available)}</strong><div className="cc-limit-track" role="progressbar" aria-label="Limite utilizado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={credit.total?cap(credit.used/credit.total*100):0}><i style={{width:credit.total?cap(credit.used/credit.total*100)+'%':'0%',background:credit.available<0?'var(--danger-dark)':'var(--action)'}}/></div><div className="cc-limit-values"><div><small>Total</small><b>{money(credit.total)}</b></div><div><small>Utilizado</small><b>{money(credit.used)}</b></div></div></div>
   <div className="cc-invoice"><div className="cc-invoice-head"><div><small>Fatura em aberto · {shortMonth(month)}</small><strong className={detail.remaining>0?'cc-debt':''}>{money(detail.remaining)}</strong></div><span className={'pill '+(detail.remaining?'pending':'')}>{billStatus}</span></div>
     <div className="cc-invoice-grid"><div><small>Pago nesta fatura</small><b>{money(paid)}</b></div><div><small>Vencimento da fatura</small><b>{shortDate(due)}</b></div><div><small>Próxima prevista · {shortMonth(shift(month,1))}</small><b>{money(detail.next)}</b></div><div><small>Parcelas futuras cadastradas</small><b>{money(detail.future)}</b></div></div>

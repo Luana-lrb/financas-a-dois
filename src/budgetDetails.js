@@ -9,11 +9,9 @@ export function expenseType(row){
  if(row.generated||row.recurringKind==='expense')return 'Fixa';
  return 'Variável';
 }
-export function expenseStatus(row,asOf,invoice){
+export function expenseStatus(row,asOf){
  if(row.card){
-  if(invoice&&invoice.charges>0&&invoice.paid>=invoice.charges)return 'Paga';
-  // A partial card payment cannot identify which individual purchase was paid.
-  if(invoice&&invoice.paid>0)return 'Pendente';
- }else if(row.status==='paid'&&row.date<=asOf)return 'Paga';
- return row.date>asOf?'Prevista':'Pendente';
+  return row.status==='paid'?'Pago':'Em aberto';
+ }else if(row.status==='paid'&&row.date<=asOf)return 'Pago';
+ return 'Pendente';
 }

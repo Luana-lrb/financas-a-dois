@@ -1,6 +1,6 @@
-import {fixedOccurrence} from './cardSchedule';
-import {auditCredit} from './creditAudit.js';
-import {incomeRows,confirmedIncomeRows,incomeLink,incomePendingMatch,incomeExcluded,incomeRecurring,incomeReviewRows} from './incomeSources';
+import {fixedOccurrence} from './cardSchedule.js';
+import {auditCredit,invoiceStatus} from './creditAudit.js';
+import {incomeRows,confirmedIncomeRows,incomeLink,incomePendingMatch,incomeExcluded,incomeRecurring,incomeReviewRows} from './incomeSources.js';
 export const today = () => new Date().toLocaleDateString('sv-SE');
 export const currentMonth = () => today().slice(0, 7);
 export const money = n =>
@@ -40,7 +40,52 @@ export const invoicePayments=(s,cardId,month)=>s.entries.filter(x=>x.type==='pay
 export function cardCredit(s,cardId,asOf=today()){
   return auditCredit(s,cardId,asOf,{shift,monthDiff,day,fixedOccurrence});
 }
-export function monthRows(s, m) {
+export function cardBinding(s, id) {
+  const card = s.cards.find(c => c.id === id)
+  const account = card?.account && s.accounts.find(a => a.id === card.account)
+  const error = !card ? 'Selecione um cartão cadastrado.' : !account
+    ? 'Em Cartões de crédito, edite o cartão e vincule uma conta bancária.' : ''
+  return {card, account, error}
+}
+export function statusLabel(row) {
+  if (row.type === 'expense' && row.card) return row.status === 'paid' ? 'Pago' : 'Em aberto'
+  if (row.status !== 'paid') return 'Pendente'
+  if (row.type === 'income') return 'Recebido'
+  return ['expense','payment'].includes(row.type) ? 'Pago' : 'Realizado'
+}
+export function reviewCardRows(s,rows) {
+  const entries = new Map(s.entries.map(x=>[x.id,x]))
+  const findings = []
+  for (const row of rows) {
+    if (row.type !== 'expense' && row.type !== 'payment') continue
+    if (!row.card && row.method !== 'Cartão de crédito' && row.type !== 'payment') continue
+    const {card,account} = cardBinding(s,row.card)
+    const saved = row.generated ? s.fixed.find(x=>x.id===row.source) : entries.get(row.id)
+    const issues = []
+    if (!card) issues.push('cartão ausente ou não cadastrado')
+    else if (!account) issues.push('cartão sem conta válida')
+    else if (saved?.account && saved.account !== account.id) issues.push('conta registrada diferente da conta atual do cartão')
+    if (row.type==='payment' && !s.accounts.some(a=>a.id===row.account)) issues.push('pagamento sem conta válida')
+    if (row.type==='expense' && saved?.status==='paid' && row.cardMode!=='recurring' && row.status!=='paid')
+      issues.push('marcação antiga de pago sem quitação comprovada nesta fatura')
+    if (issues.length) findings.push({id:row.id,name:row.name,issues})
+  }
+  return findings
+}
+export function monthRows(s, m, credits = new Map()) {
+  const rows = scheduledRows(s,m)
+  for (const row of rows) {
+    if (row.type !== 'expense' || !row.card) continue
+    if (!credits.has(row.card)) credits.set(row.card,cardCredit(s,row.card))
+    const {account} = cardBinding(s,row.card)
+    if (row.cardMode === 'recurring') row.posted = row.posted === true || row.status === 'paid'
+    row.status = invoiceStatus(credits.get(row.card),row)
+    if (account) row.account = account.id
+  }
+  return rows
+}
+// Projeções de valores e extratos não precisam executar a auditoria para cada mês.
+export function scheduledRows(s, m) {
   const rows = [];
   for (const x of s.entries) {
     if(x.type==='income'&&(incomeExcluded(x)||incomeLink(s,x)||incomePendingMatch(s,x)))continue;
@@ -115,8 +160,8 @@ export function classifyExpenses(expenses){
  const sharedTotal=shared.reduce((n,x)=>n+Number(x.amount||0),0);
  return {shared,individual,individualTotal:individual[0]+individual[1],sharedTotal,expenseTotal:sharedTotal+individual[0]+individual[1]};
 }
-export function metrics(s, m) {
-  const rows = monthRows(s, m),
+export function metrics(s, m, credits) {
+  const rows = monthRows(s, m, credits),
     c = cfg(s, m);
   const income = rows.filter(x => x.type === 'income');
   const expenses = rows.filter(x => x.type === 'expense');
@@ -162,10 +207,10 @@ export function metrics(s, m) {
     
   };
 }
-export function balance(s,m){
+export function balance(s,m,credits=new Map()){
   let accumulated=s.config.initial||0;
   const start=s.config.start;
-  for(let k=0;k<Math.min(240,Math.max(0,monthDiff(start,m)));k++)accumulated+=metrics(s,shift(start,k)).projectedFree;
+  for(let k=0;k<Math.min(240,Math.max(0,monthDiff(start,m)));k++)accumulated+=metrics(s,shift(start,k),credits).projectedFree;
   return {accumulated};
 }
 export const kind = {
@@ -189,7 +234,7 @@ export const exportCSV = rows => {
         kind[x.type],
         x.category,
         real(x.amount).toFixed(2).replace('.', ','),
-        x.status === 'paid' ? 'Realizado' : 'Pendente',
+        statusLabel(x),
       ]),
     ]
       .map(r => r.map(cell).join(';'))
