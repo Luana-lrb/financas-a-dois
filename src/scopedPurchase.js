@@ -14,9 +14,10 @@ export function resolveScoped(s,row,month){
 export function scopedPlan(s,target,scope,asOf=today()){
  const {selected,original,series,month,installment}=target;
  const future=scope==='future',matches=m=>future?m>=month:m===month;
+ const credits=new Map();
  let rows=[],indefinite=false;
  if(installment){
-   rows=billMonths(original,shift).filter(matches).flatMap(m=>monthRows(s,m).filter(x=>x.source===original.id&&x.card===original.card));
+   rows=billMonths(original,shift).filter(matches).flatMap(m=>monthRows(s,m,credits).filter(x=>x.source===original.id&&x.card===original.card));
  }else if(series&&future){
    const cutoff=(series.billScopeRules||[]).filter(r=>r.hidden&&r.future).map(r=>r.from).sort()[0];
    const endCandidates=[series.end,series.endDate?.slice(0,7),cutoff].filter(Boolean).sort();
@@ -26,11 +27,11 @@ export function scopedPlan(s,target,scope,asOf=today()){
    // Enumerate bill months, not raw charge months, to preserve closing-date semantics.
    for(let i=0;i<=monthDiff(month,end);i++){
      const m=shift(month,i);
-     rows.push(...monthRows(s,m).filter(x=>x.type==='expense'&&(x.generated&&x.source===series.id||x.recurringOccurrenceId?.startsWith(series.id+'-'))));
+     rows.push(...monthRows(s,m,credits).filter(x=>x.type==='expense'&&(x.generated&&x.source===series.id||x.recurringOccurrenceId?.startsWith(series.id+'-'))));
    }
  }else rows=[selected];
  const unique=new Map(rows.map(x=>[x.id+'|'+x.ref,x]));rows=[...unique.values()];
- const credits=new Map(),protectedRows=[];
+ const protectedRows=[];
  for(const x of rows){
    const card=s.cards.find(c=>c.id===x.card);
    if(!credits.has(x.card))credits.set(x.card,cardCredit(s,x.card,asOf));

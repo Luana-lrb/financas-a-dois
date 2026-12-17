@@ -1,7 +1,8 @@
 
-import {today,currentMonth,shift,monthDiff,monthRows,day} from './finance';
-import {fixedOccurrence} from './cardSchedule';
-import {isInstallment} from './limits';
+import {today,currentMonth,shift,monthDiff,monthRows,day} from './finance.js';
+import {invoiceStatus} from './creditAudit.js';
+import {fixedOccurrence} from './cardSchedule.js';
+import {isInstallment} from './limits.js';
 export const validMonth=m=>typeof m==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 export const normalize=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 export const modality=x=>x.cardMode==='recurring'?'recurring':isInstallment(x)?'installment':'single';
@@ -12,7 +13,8 @@ export function purchaseSituation(x,credit,card,now=today()){
  const item=credit?.items.find(r=>r.id===(x.generated?x.id:x.source||x.id)&&r.month===x.ref);
  const excluded=item?.excluded||'';
  if(x.amount<0)return {status:'review',item,reason:'Crédito ou estorno: confira sua aplicação na auditoria.'};
- if(item&&!excluded)return {status:item.remaining>0?'open':'paid',item};
+ if(item&&invoiceStatus(credit,x)==='paid')return {status:'paid',item};
+ if(item&&!excluded)return {status:'open',item};
  if(item&&excluded){
    if(excluded.startsWith('Abrangido pelo saldo bancário confirmado')){
      const ref=(card?.creditReview?.billReferences?.[x.ref]||[]).filter(r=>r.apply&&r.date<=now).sort((a,b)=>a.date.localeCompare(b.date)||String(a.at).localeCompare(String(b.at))).at(-1);
@@ -33,7 +35,7 @@ export function collectPurchases(s,month,history,credits,now=today()){
  const cards=new Map(s.cards.map(c=>[c.id,c])),originals=new Map(s.entries.map(x=>[x.id,x]));
  for(let i=0;i<=monthDiff(start,last);i++){
    const m=shift(start,i);
-   for(const x of monthRows(s,m)){
+   for(const x of monthRows(s,m,credits)){
      if(x.type!=='expense'||!x.card)continue;
      const source=x.generated?x:originals.get(x.source)||x;
      const charge={...x,originalDate:source.date};

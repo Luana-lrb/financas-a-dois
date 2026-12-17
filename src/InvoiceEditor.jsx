@@ -1,7 +1,7 @@
 
 import React,{useState} from 'react';
 import {Pencil,Plus,Trash2,X} from 'lucide-react';
-import {money,monthLabel,monthRows,invoicePayments,sum,id,today} from './finance';
+import {money,monthLabel,cardBinding,monthRows,invoicePayments,sum,id,today} from './finance';
 import {MoneyInput} from './MoneyInput';
 import {invoiceSummary} from './cardLedger';
 import {omitBills} from './purchaseCorrection';
@@ -32,11 +32,11 @@ export function InvoiceEditor({state:s,cardId,month,busy,error,onClose,onSave,on
   const pending=sum(current.filter(x=>x.status!=='paid'||x.date>today()));
   const status=outstanding===0?(detail.covered?'Abrangida por fatura posterior':detail.reference?.apply||detail.confirmed?'Saldo conferido':'Sem saldo em aberto identificado'):paid>0?'Parcialmente paga':'Em aberto';
   const set=(pid,key,value)=>{
-    setPayments(xs=>xs.map(x=>x.id===pid?{...x,[key]:value}:x));
+    setPayments(xs=>xs.map(x=>x.id===pid?{...x,[key]:value,...(key==='card'?{account:cardBinding(s,value).account?.id||''}:{})}:x));
     setDirty(true);
   };
   const add=()=>{
-    setPayments(xs=>[...xs,{id:id(),name:'Pagamento '+(card?.name||'cartão'),type:'payment',card:cardId,billMonth:month,date:today(),amount:Math.max(0,outstanding-pending),status:'paid',method:'PIX',account:'',person:'shared',parts:1,notes:''}]);
+    setPayments(xs=>[...xs,{id:id(),name:'Pagamento '+(card?.name||'cartão'),type:'payment',card:cardId,billMonth:month,date:today(),amount:Math.max(0,outstanding-pending),status:'paid',method:'PIX',account:cardBinding(s,cardId).account?.id||'',person:'shared',parts:1,notes:''}]);
     setDirty(true);
   };
   const remove=pid=>{
@@ -92,7 +92,7 @@ export function InvoiceEditor({state:s,cardId,month,busy,error,onClose,onSave,on
             <label className="field">Mês de referência da fatura<input type="month" value={x.billMonth} required onChange={e=>set(x.id,'billMonth',e.target.value)}/></label>
             <label className="field">Valor do pagamento<MoneyInput label={'Valor do pagamento '+(i+1)} required value={x.amount} onChange={v=>set(x.id,'amount',v)}/></label>
             <label className="field">Data do pagamento<input type="date" value={x.date} required onChange={e=>set(x.id,'date',e.target.value)}/></label>
-            <label className="field">Situação<select value={x.status} onChange={e=>set(x.id,'status',e.target.value)}><option value="paid">Realizado / pago</option><option value="pending">Previsto / pendente</option></select></label>
+            <label className="field">Situação<select value={x.status} onChange={e=>set(x.id,'status',e.target.value)}><option value="paid">Pago</option><option value="pending">Pendente</option></select></label>
             <label className="field">Conta de origem<select value={x.account||''} onChange={e=>set(x.id,'account',e.target.value)}><option value="">Não especificada</option>{s.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
             <label className="field" style={{gridColumn:'1/-1'}}>Observações<textarea rows={2} value={x.notes||''} onChange={e=>set(x.id,'notes',e.target.value)}/></label>
           </div>

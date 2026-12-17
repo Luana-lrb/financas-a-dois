@@ -50,6 +50,9 @@ import {
   exportCSV,
   invoicePayments,
   cardCredit,
+  cardBinding,
+  statusLabel,
+  reviewCardRows,
 } from './finance';
 import './ui.css';
 import { Dashboard } from './Dashboard';
@@ -453,14 +456,16 @@ function AppMain() {
         </div>
       </div>
     );
-  const v = metrics(s, month),
-    b = balance(s, month),
+  const audits = new Map();
+  const v = metrics(s, month, audits),
+    b = balance(s, month, audits),
     c = cfg(s, month),
     closed = s.closed.includes(month);
   const catRows = budgetCategories(s.categories,v.shared,s.budgets[month]);
   const cardBy = x => s.cards.find(i => i.id === x)?.name || '—';
   const person = x =>
     x === 'shared' || x === undefined ? 'Casal' : c.names[Number(x)] || 'Casal';
+  const findings = page===1 ? reviewCardRows(s,v.rows) : [];
   const entryRows = v.rows.filter(
     x =>
       (filter === 'all' || x.type === filter) &&
@@ -527,6 +532,7 @@ function AppMain() {
           {x.generated&&x.type!=='income'&&<div className="muted">Recorrente · {x.posted||x.status==='paid'?'ocorrência confirmada':'ocorrência prevista'} {x.card&&<button type="button" className="smallbtn" title="Editar série recorrente" disabled={closed} onClick={()=>{const template=s.fixed.find(t=>t.id===x.source);if(template)open('fixed',template)}}><Pencil size={13}/> Série</button>}</div>}
           {x.recurringOccurrenceId&&<div className="muted">Recorrente · ocorrência ajustada {x.card&&s.fixed.some(t=>x.recurringOccurrenceId.startsWith(t.id+'-'))&&<button type="button" className="smallbtn" disabled={closed} onClick={()=>open('fixed',s.fixed.find(t=>x.recurringOccurrenceId.startsWith(t.id+'-')))}><Pencil size={13}/> Série</button>}</div>}
           {x.card&&x.type==='expense'&&<small className="credit-note">{x.cardMode==='recurring'?'Cobrança recorrente':Number(x.originalParts||x.parts||1)>1?'Compra parcelada':'Compra à vista'} · {cardBy(x.card)}{x.chargeDate?' · cobrança '+x.chargeDate.split('-').reverse().join('/'):''}</small>}
+          {x.type==='expense'&&x.card&&<small className="muted">{cardBinding(s,x.card).account?.name||'Conta não vinculada'}</small>}
           {x.part && Number(x.parts)>1 && (
             <small className="muted">
               {' '}
@@ -541,7 +547,7 @@ function AppMain() {
           {money(x.amount)}{x.type==='income'&&x.forecastAmount!==undefined&&x.forecastAmount!==x.amount&&<small className="muted" style={{display:'block'}}>Previsto: {money(x.forecastAmount)}</small>}
         </span>,
         <span className={'pill ' + (x.status === 'paid' ? '' : 'pending')}>
-          {x.status === 'paid' ? 'Realizado' : 'Pendente'}
+          {statusLabel(x)}
         </span>,
         <div className="actions">{x.type==='income'&&x.status!=='paid'&&!closed&&<button className="btn income-confirm" onClick={()=>setIncomeReceipt(x)}><Check size={14}/> Receber</button>}{entryActions(x)}</div>,
       ])}
@@ -580,7 +586,7 @@ function AppMain() {
       </div>
     </>
   );
-  const cards = () => <CardsPage s={s} month={month} filter={cardFilter} setFilter={setCardFilter} busy={busy} closed={closed} onAdd={()=>open('cards')} onReconcile={()=>setReconcile(true)} onEditCard={card=>open('cards',card)} onRemoveCard={card=>{if(s.entries.some(x=>x.card===card.id)||s.fixed.some(x=>x.card===card.id)){notify('Remova os vínculos antes de excluir.');return;}remove('cards',card);}} onInvoice={(cardId,m)=>setInvoice({cardId,month:m,revision:data.revision})} onPayment={(card,m,amount)=>open('entries',{type:'payment',card:card.id,name:'Pagamento '+card.name,amount,date:today(),billMonth:m})} onEditPurchase={(row,m)=>openScope(row,m,'edit')} onScopeDelete={(row,m,initial)=>openScope(row,m,'delete',initial)} onEditSeries={row=>open('fixed',row)} onDeleteOccurrence={p=>mutate(n=>{if(p.row.generated)n.overrides[p.row.id]={...n.overrides[p.row.id],hidden:true};else n.entries=n.entries.map(x=>x.id===p.source.id?omitBills(x,[p.row.ref]):x);},false)} onCancelRecurring={(series,plan)=>mutate(n=>{n.fixed=n.fixed.map(x=>x.id===series.id?{...x,end:plan.month,endDate:plan.end}:x);},false)} onEditPayment={pid=>{const p=s.entries.find(x=>x.id===pid);if(p)open('entries',p);}} onSaveReview={(cardId,review)=>mutate(n=>{n.cards=n.cards.map(x=>x.id===cardId?{...x,creditReview:review}:x);},false)} onRemovePurchase={row=>mutate(n=>{n.entries=n.entries.filter(x=>x.id!==row.id);},false)} onCancelFuture={(row,months)=>mutate(n=>{n.entries=n.entries.map(x=>x.id===row.id?omitBills(x,months):x);},false)}/>;
+  const cards = () => <CardsPage s={s} month={month} filter={cardFilter} setFilter={setCardFilter} busy={busy} closed={closed} onAdd={()=>open('cards')} onReconcile={()=>setReconcile(true)} onEditCard={card=>open('cards',card)} onRemoveCard={card=>{if(s.entries.some(x=>x.card===card.id)||s.fixed.some(x=>x.card===card.id)){notify('Remova os vínculos antes de excluir.');return;}remove('cards',card);}} onInvoice={(cardId,m)=>setInvoice({cardId,month:m,revision:data.revision})} onPayment={(card,m,amount)=>open('entries',{type:'payment',card:card.id,account:cardBinding(s,card.id).account?.id||'',name:'Pagamento '+card.name,amount,date:today(),billMonth:m})} onEditPurchase={(row,m)=>openScope(row,m,'edit')} onScopeDelete={(row,m,initial)=>openScope(row,m,'delete',initial)} onEditSeries={row=>open('fixed',row)} onDeleteOccurrence={p=>mutate(n=>{if(p.row.generated)n.overrides[p.row.id]={...n.overrides[p.row.id],hidden:true};else n.entries=n.entries.map(x=>x.id===p.source.id?omitBills(x,[p.row.ref]):x);},false)} onCancelRecurring={(series,plan)=>mutate(n=>{n.fixed=n.fixed.map(x=>x.id===series.id?{...x,end:plan.month,endDate:plan.end}:x);},false)} onEditPayment={pid=>{const p=s.entries.find(x=>x.id===pid);if(p)open('entries',p);}} onSaveReview={(cardId,review)=>mutate(n=>{n.cards=n.cards.map(x=>x.id===cardId?{...x,creditReview:review}:x);},false)} onRemovePurchase={row=>mutate(n=>{n.entries=n.entries.filter(x=>x.id!==row.id);},false)} onCancelFuture={(row,months)=>mutate(n=>{n.entries=n.entries.map(x=>x.id===row.id?omitBills(x,months):x);},false)}/>;
   const fixedDue=v.expenses.filter(x=>x.generated||x.recurringKind==='expense');
   const fixedTotal=sum(fixedDue);
   const fixed = () => (
@@ -839,7 +845,7 @@ function AppMain() {
               Array.from({ length: 12 }, (_, i) =>
                 monthRows(
                   s,
-                  month.slice(0, 4) + '-' + String(i + 1).padStart(2, '0')
+                  month.slice(0, 4) + '-' + String(i + 1).padStart(2, '0'), audits
                 )
               ).flat()
             )
@@ -854,7 +860,7 @@ function AppMain() {
         <Chart
           data={Array.from({ length: 12 }, (_, i) => {
             const m = shift(month, i - 11),
-              z = metrics(s, m);
+              z = metrics(s, m, audits);
             return { label: m.slice(5), a: z.expected, b: z.expenseTotal };
           })}
         />
@@ -874,7 +880,7 @@ function AppMain() {
           ]}
           rows={Array.from({ length: 12 }, (_, i) => {
             const m = shift(month, i - 11),
-              z = metrics(s, m);
+              z = metrics(s, m, audits);
             return [
               monthLabel(m),
               money(z.expected),
@@ -992,7 +998,7 @@ function AppMain() {
                 edit={() => open('accounts', x)}
                 remove={() => {
                   if (
-                    s.entries.some(
+                    s.cards.some(card=>card.account===x.id) || s.entries.some(
                       t => t.account === x.id || t.destination === x.id
                     )
                   ) {
@@ -1144,6 +1150,11 @@ function AppMain() {
               <h2>Lançamentos de {monthLabel(month)}</h2>
               <Btn onClick={() => exportCSV(entryRows)}>CSV</Btn>
             </div>
+            {!!findings.length&&<details className="dash-more">
+              <summary>Conferir vínculos e faturas deste mês ({findings.length})</summary>
+              <p className="footnote">Confira os vínculos em Cartões de crédito. Pagamentos podem ter sido feitos por outra conta. O histórico foi mantido.</p>
+              {findings.map(x=><p key={x.id} className="footnote"><b>{x.name}</b> · {x.issues.join(' · ')}</p>)}
+            </details>}
             <div className="filterrow">
               <input
                 className="filter"
@@ -1251,8 +1262,8 @@ function AppMain() {
                 const corrected=replacementFields(row,old,cut);
                 if(row.cardMode==='recurring'){
                   const rid=id(),start=corrected.date.slice(0,7),end=row.recurrenceEnd||'',key=rid+'-'+start;
-                  n.fixed.push({id:rid,name:corrected.name,amount:corrected.amount,category:corrected.category,person:corrected.person,card:corrected.card,method:'Cartão de crédito',due:Number(corrected.date.slice(8)),frequency:Number(row.recurrenceFrequency)||1,start,startDate:corrected.date,end:end?end.slice(0,7):'',endDate:end,firstBill:corrected.first,billingSchedule:'charge',active:true,notes:corrected.notes||'',convertedFrom:old.id,convertedFromMonth:cut});
-                  if(corrected.status==='paid')n.overrides[key]={posted:true,status:'paid',chargeDate:corrected.date,billMonth:corrected.first};
+                  n.fixed.push({id:rid,name:corrected.name,amount:corrected.amount,category:corrected.category,person:corrected.person,card:corrected.card,account:corrected.account,method:'Cartão de crédito',due:Number(corrected.date.slice(8)),frequency:Number(row.recurrenceFrequency)||1,start,startDate:corrected.date,end:end?end.slice(0,7):'',endDate:end,firstBill:corrected.first,billingSchedule:'charge',active:true,notes:corrected.notes||'',convertedFrom:old.id,convertedFromMonth:cut});
+                  if(corrected.posted)n.overrides[key]={posted:true,status:'pending',chargeDate:corrected.date,billMonth:corrected.first};
                 }else n.entries.push({...corrected,id:id()});
                 return;
               }
@@ -1293,17 +1304,17 @@ function AppMain() {
               }
               if(coll==='entries'&&row.type==='expense'&&row.card&&row.cardMode==='recurring'&&!row.generated&&!row.recurringOccurrenceId){
                 const rid=id(),start=row.date.slice(0,7),end=row.recurrenceEnd||'';
-                const template={id:rid,name:row.name,amount:row.amount,category:row.category,person:row.person,card:row.card,method:'Cartão de crédito',due:Number(row.date.slice(8)),frequency:Number(row.recurrenceFrequency)||1,start,startDate:row.date,end:end?end.slice(0,7):'',endDate:end,firstBill:row.first,billingSchedule:'charge',active:true,notes:row.notes||''};
+                const template={id:rid,name:row.name,amount:row.amount,category:row.category,person:row.person,card:row.card,account:row.account,method:'Cartão de crédito',due:Number(row.date.slice(8)),frequency:Number(row.recurrenceFrequency)||1,start,startDate:row.date,end:end?end.slice(0,7):'',endDate:end,firstBill:row.first,billingSchedule:'charge',active:true,notes:row.notes||''};
                 n.fixed.push(template);
                 const key=rid+'-'+start;
                 // Reuse an existing purchase as the first occurrence, or confirm a new first occurrence.
                 // Never register both the template's first occurrence and a separate charge.
                 if(row.id){
                   n.overrides[key]={hidden:true};
-                  const record={...row,cardMode:'recurring',parts:1,originalParts:1,posted:row.status==='paid',recurringOccurrenceId:key,recurringKind:'expense'};
+                  const record={...row,cardMode:'recurring',parts:1,originalParts:1,recurringOccurrenceId:key,recurringKind:'expense'};
                   n.entries=n.entries.map(x=>x.id===row.id?record:x);
-                }else if(row.status==='paid'){
-                  n.overrides[key]={posted:true,status:'paid',chargeDate:row.date,billMonth:row.first};
+                }else if(row.posted){
+                  n.overrides[key]={posted:true,status:'pending',chargeDate:row.date,billMonth:row.first};
                 }
                 return;
               }
@@ -1316,7 +1327,6 @@ function AppMain() {
                 const existing=n.entries.find(x=>x.recurringOccurrenceId===occurrenceId);
                 const record={
                   ...fields,
-                  ...(fields.card&&fields.type==='expense'&&fields.cardMode==='recurring'?{posted:fields.status==='paid'}:{}),
                   id:existing?.id||id(),
                   recurringOccurrenceId:occurrenceId,
                   recurringKind:modal.row.type,
@@ -1416,6 +1426,13 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
   };
   const [f, setF] = useState({ ...defaults[coll], ...r, ...(coll==='entries'?{parts:Math.max(1,Number(r.parts)||1),method:r.type==='payment'?(r.method||'PIX'):r.card?'Cartão de crédito':r.method||'PIX',cardMode:r.cardMode==='recurring'?'recurring':Number(r.originalParts||r.parts||1)>1?'installment':'single',...(r.generated&&r.card?{date:r.chargeDate||r.date,first:r.ref||r.first||month}:{}),...(r.type==='payment'?{billMonth:r.billMonth||r.date?.slice(0,7)||month}:{})}:{}) }),
     [local, setLocal] = useState('');
+  const creditPurchase = coll==='entries' && f.type==='expense' && f.method==='Cartão de crédito';
+  const binding = cardBinding(s,f.card);
+  const editMonth = r.editBill || r.ref || r.first || month;
+  const originalCharge = React.useMemo(()=>creditPurchase && r.id && r.card
+    ? monthRows(s,editMonth).find(x=>x.id===r.id && x.card===r.card)
+    : null,[s,editMonth,r.id,r.card,creditPurchase]);
+  const sameBill = originalCharge && f.card===r.card && f.first===(r.first||r.ref||month);
   const originalSeries=coll==='entries'&&r.id&&r.card&&Number(r.originalParts||r.parts||1)>1&&!r.generated;
   const sourceBills=originalSeries?billMonths(r,shift).filter(m=>!r.excludedBillMonths?.includes(m)):[];
   const correctionMonth=sourceBills.includes(r.editBill)?r.editBill:sourceBills.find(m=>m>=month)||sourceBills[0]||month;
@@ -1512,16 +1529,25 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
       setLocal('Selecione duas contas diferentes.');
       return;
     }
-    if (
-      coll === 'entries' &&
-      f.type === 'expense' &&
-      f.method === 'Cartão de crédito' &&
-      !f.card
-    ) {
-      setLocal('Selecione o cartão.');
+    if (creditPurchase && binding.error) {
+      setLocal(binding.error);
       return;
     }
     let row = { ...f };
+    if (coll==='fixed' && row.card && row.card!==r.card) {
+      if (binding.error) { setLocal(binding.error); return; }
+      row.account = binding.account.id;
+      row.method = 'Cartão de crédito';
+    } else if (coll==='fixed' && !row.card && r.card) {
+      delete row.account;
+      delete row.method;
+    }
+    if (creditPurchase) {
+      row.account = binding.account.id;
+      row.status = 'pending';
+      if(row.cardMode==='recurring') row.posted = f.posted ?? originalCharge?.posted ?? false;
+      else if (row.creditForecast && r.status==='paid') row.posted = true;
+    }
     if(coll==='fixed'&&row.card){row.billingSchedule=row.billingSchedule||(r.id?'legacy':'charge');if(row.endDate){row.end=row.endDate.slice(0,7);}if(row.startDate&&row.startDate.slice(0,7)!==row.start)delete row.startDate;if(row.firstBill&&r.start!==row.start)delete row.firstBill;if(!row.start||!Number.isInteger(Number(row.due))||row.due<1||row.due>31||row.end&&row.end<row.start){setLocal('Revise as datas da recorrência.');return;}}
     if(coll==='fixed'||(coll==='entries'&&row.type==='expense'))row.person=['0','1'].includes(String(row.person))?String(row.person):'shared';
     if (coll === 'entries') {
@@ -1551,7 +1577,6 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
         row.parts = 1;
         if(row.type!=='income')row.person = 'shared';
       }
-      if(row.type==='expense'&&row.card&&row.cardMode==='recurring')row.posted=row.status==='paid';
       if (row.type === 'expense' && !row.card) {row.parts=1;row.originalParts=1;row.paidBefore=0;delete row.cardMode;delete row.installmentActuals;}
       if(row.type==='expense'&&row.card&&!row.generated&&!row.first){setLocal('Informe o vencimento da primeira fatura.');return;}
     }
@@ -1636,14 +1661,14 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
             </>
           ) : coll === 'entries' ? (
             <>
-              {r.generated&&<div className="notice" style={{gridColumn:'1/-1'}}>Você está editando apenas esta ocorrência. Para alterar a frequência ou encerrar a série, abra Gastos fixos. Marque Realizado para confirmar a cobrança no cartão.</div>}
+              {r.generated&&<div className="notice" style={{gridColumn:'1/-1'}}>Você está editando apenas esta ocorrência. Para alterar a frequência ou encerrar a série, abra Gastos fixos.</div>}
               {r.recurringOccurrenceId&&<div className="notice" style={{gridColumn:'1/-1'}}>Esta ocorrência já foi ajustada individualmente. Outras ocorrências não serão modificadas.</div>}
               {(
                 <Select
                   label="Tipo de lançamento"
                   value={f.type}
                   options={Object.entries(kind).map(([k, l]) => opt(k, l))}
-                  onChange={x => setF(old=>({...old,type:x,category:x==='income'?'Salário':x==='expense'?s.categories[0]:'',card:['expense','payment'].includes(x)?old.card:'',parts:x==='expense'?old.parts:1,billMonth:x==='payment'?(old.billMonth||month):undefined}))}
+                  onChange={x => setF(old=>({...old,type:x,category:x==='income'?'Salário':x==='expense'?s.categories[0]:'',card:'',method:'PIX',account:'',parts:1,cardMode:'single',firstBillDay:undefined,posted:undefined,billMonth:x==='payment'?(old.billMonth||month):undefined}))}
                 />
               )}{' '}
               {text('name', 'Descrição', true)}
@@ -1652,10 +1677,6 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
               {date('date',f.type==='payment'?'Data do pagamento':f.type==='expense'&&f.card?(f.cardMode==='recurring'?'Data da primeira cobrança':'Data da compra / cobrança'):'Data do lançamento')}
               {f.type==='payment'&&date('billMonth','Mês de referência da fatura','month')}
               {f.type==='payment'&&<label className="field" style={{gridColumn:'1/-1',display:'flex',alignItems:'center',gap:8,flexDirection:'row'}}><input type="checkbox" checked={!!f.creditAdvance} onChange={e=>set('creditAdvance',e.target.checked)}/> Antecipação confirmada: aplicar eventual excedente às próximas faturas</label>}
-              {select('status', 'Situação', [
-                opt('paid', 'Realizado / pago'),
-                opt('pending', 'Previsto / pendente'),
-              ])}
               {(
                 <>
                   {f.type === 'expense' || f.type === 'income' ? (
@@ -1672,37 +1693,51 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
                           : 'Classificação da despesa',
                         f.type==='income'?members:[opt('shared','Compartilhada'),...s.config.names.map((n,i)=>opt(String(i),'Individual · '+n))]
                       )}
-                      <Select label="Forma de pagamento" value={f.method} options={payMethods} onChange={method=>setF(old=>({...old,method,card:method==='Cartão de crédito'?old.card:'',parts:method==='Cartão de crédito'?old.parts:1}))}/>
+                      <Select label="Forma de pagamento" value={f.method} options={f.type==='income'?payMethods.filter(m=>m!=='Cartão de crédito'):payMethods} onChange={method=>setF(old=>({
+                        ...old,method,card:'',parts:1,cardMode:'single',firstBillDay:undefined,posted:undefined,
+                        account:creditPurchase?'':old.account,status:method==='Cartão de crédito'?'pending':old.status
+                      }))}/>
                     </>
                   ) : null}
                   {(f.type === 'expense' && f.method==='Cartão de crédito') || f.type === 'payment' ? (
                     <Select
                       label="Cartão"
+                      required
                       value={f.card}
-                      options={cards}
+                      options={[opt('', 'Selecione o cartão'),...cards.slice(1)]}
                       onChange={x => {
                         const card = s.cards.find(c => c.id === x);
-                        const first=billForDate(f.date,card,shift);
+                        const first=f.date?billForDate(f.date,card,shift):month;
                         setF({
                           ...f,
                           card: x,
+                          account: cardBinding(s,x).account?.id || '',
+                          firstBillDay: undefined,
                           first,
-                          method: f.type==='payment'?(f.method||'PIX'):x ? 'Cartão de crédito' : 'PIX',
                         });
                       }}
                     />
                   ) : null}
                   {f.type==='expense'&&f.method==='Cartão de crédito'&&<>
-                    <Select label="Modalidade no cartão" value={f.cardMode} options={[opt('single','Compra à vista (1x)'),opt('installment','Compra parcelada'),opt('recurring',r.generated||r.recurringOccurrenceId?'Cobrança recorrente (esta ocorrência)':'Cobrança recorrente')]} onChange={changeMode}/>
+                    <Select label="Modalidade da compra" value={f.cardMode} options={[opt('single','Compra à vista (1x)'),opt('installment','Compra parcelada'),opt('recurring',r.generated||r.recurringOccurrenceId?'Cobrança recorrente (esta ocorrência)':'Cobrança recorrente')]} onChange={changeMode}/>
                     {f.cardMode==='installment'&&num('parts',r.originalParts>1&&r.parts===1?'Parcelas restantes (última já contratada)':'Quantidade de parcelas',r.originalParts>1&&r.parts===1?1:2,120,'1')}
                     {f.cardMode==='recurring'&&!r.generated&&!r.recurringOccurrenceId&&<>{select('recurrenceFrequency','Frequência da cobrança',[opt('1','Mensal'),opt('2','Bimestral'),opt('3','Trimestral'),opt('6','Semestral'),opt('12','Anual')])}{date('recurrenceEnd','Data de encerramento (opcional)')}<p className="footnote">A série será cadastrada em Gastos fixos. Confirme a cobrança quando ocorrer; as futuras são apenas previsões.</p></>}
-                    {date('first',f.cardMode==='recurring'?'Fatura da primeira cobrança':'Mês da primeira fatura','month')}
-                    {f.cardMode!=='recurring'&&<Input label="Dia de vencimento (opcional)" type="number" min="1" max="31" value={f.firstBillDay??''} onChange={x=>set('firstBillDay',x===''?null:Number(x))}/>}
+                    {date('first','Mês da primeira fatura','month')}
+                    <label className="field">Dia de vencimento<input readOnly value={f.firstBillDay || binding.card?.due || '—'}/></label>
+                    <label className="field">Conta bancária vinculada<input readOnly value={binding.account?.name || '—'}/></label>
+                    <label className="field">Situação<input readOnly value={sameBill?statusLabel(originalCharge):'Em aberto'}/>
+                      <small>Automática pela fatura{(sameBill||f.first)?' de '+monthLabel(sameBill?editMonth:f.first):''}.</small>
+                    </label>
+                    {(!s.cards.length || f.card && binding.error) && <p className="alert" style={{gridColumn:'1/-1'}}>{s.cards.length?binding.error:'Cadastre um cartão em Cartões de crédito e vincule uma conta bancária.'}</p>}
+                    {f.cardMode==='recurring'&&<label className="scope-check" style={{gridColumn:'1/-1'}}><input type="checkbox" checked={f.posted ?? originalCharge?.posted ?? false} onChange={e=>set('posted',e.target.checked)}/> Cobrança já lançada no cartão</label>}
                     {f.cardMode==='installment'&&<><InstallmentPreview s={s} row={f}/><p className="footnote">Valor aproximado por parcela: {money(Math.floor(f.amount/Math.max(1,f.parts)))}</p></>}
                     {f.cardMode==='single'&&<p className="footnote">Valor integral na fatura escolhida, sem parcelas futuras e fora da regra de 10%.</p>}
                   </>}
                   {f.type==='payment'&&select('method','Forma de pagamento',payMethods.filter(x=>x!=='Cartão de crédito'))}
-                  {select('account', 'Conta de origem/destino', accounts)}
+                  {!creditPurchase && select('account', 'Conta de origem/destino', accounts)}
+                  {!creditPurchase && select('status','Situação',[
+                    opt('pending','Pendente'),opt('paid',statusLabel({type:f.type,status:'paid'}))
+                  ])}
                   {f.type === 'transfer' &&
                     select('destination', 'Conta de destino', accounts)}
                   {['invest', 'withdraw', 'yield'].includes(f.type) &&
@@ -1715,6 +1750,8 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
             <>
               {text('name', 'Nome do cartão', true)}
               {text('bank', 'Instituição')}
+              {select('account','Conta bancária vinculada',accounts)}
+              {!s.accounts.length&&<small>Cadastre uma conta em Configurações para vinculá-la ao cartão.</small>}
               {cash('limit', 'Limite (R$)')}
               {num('close', 'Dia de fechamento', 1, 31, '1')}
               {num('due', 'Dia de vencimento', 1, 31, '1')}
@@ -1743,6 +1780,7 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
               {date('start', 'Início', 'month')}
               {date('end', 'Mês de encerramento (opcional)', 'month')}
               {select('card', 'Cartão associado', cards)}
+              {f.card&&<small className="footnote">{binding.error || 'Conta vinculada · '+binding.account.name}</small>}
               {f.card&&date('endDate','Data final exata (opcional)')}
               {f.card&&<Select label="Competência da fatura" value={f.billingSchedule|| (r.id?'legacy':'charge')} options={[opt('charge','Pela data da cobrança e fechamento'),opt('legacy','Mesmo mês (cadastro antigo)')]} onChange={v=>set('billingSchedule',v)}/>}
               {f.card&&<p className="footnote">A cobrança aparece na fatura prevista uma única vez; somente uma cobrança confirmada compromete o limite atual.</p>}
@@ -1790,7 +1828,7 @@ function Editor({ modal, state: s, month, busy, error, close, submit }) {
         </div>
         <div className="actions">
           <Btn onClick={close}>Cancelar</Btn>
-          <Btn primary disabled={busy} type="submit">
+          <Btn primary disabled={busy || !!(creditPurchase && binding.error)} type="submit">
             {busy ? 'Salvando…' : 'Salvar'}
           </Btn>
         </div>

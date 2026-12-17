@@ -1,7 +1,7 @@
 
 import React,{useState} from 'react';
 import {Wallet,Plus,Pencil,X,ChevronRight} from 'lucide-react';
-import {money,today,id,monthRows,shift,monthDiff} from './finance';
+import {money,today,id,scheduledRows as monthRows,shift,monthDiff} from './finance';
 import {accountPosition} from './cardLedger';
 import {MoneyInput} from './MoneyInput';
 const shortDate=d=>d?d.split('-').reverse().join('/'):'—';

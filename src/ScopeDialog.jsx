@@ -1,13 +1,14 @@
 
 import React,{useState} from 'react';
 import {X,AlertTriangle,CalendarDays} from 'lucide-react';
-import {money,monthLabel} from './finance';
+import {money,monthLabel,cardBinding,statusLabel} from './finance';
 import {MoneyInput} from './MoneyInput';
 import {personKey} from './cardPurchases.js';
 import {resolveScoped,scopedPlan,scopedPatch,scopeLimitWarnings} from './scopedPurchase';
 export function ScopeDialog({s,request,busy,error,onClose,onSave,onAdvanced}){
  const target=resolveScoped(s,request.row,request.month);
  const selected=target?.selected;
+ const binding=cardBinding(s,selected?.card);
  const [scope,setScope]=useState(request.initialScope||'single'),[draft,setDraft]=useState({name:selected?.name||'',amount:selected?.amount||0,category:selected?.category||'',person:personKey(selected||{})}),[verified,setVerified]=useState(false),[warn,setWarn]=useState(false),[saving,setSaving]=useState(false),[local,setLocal]=useState('');
  const edit=request.action==='edit',multi=!!(target?.installment||target?.series);
  const actualScope=multi?scope:'single';
@@ -25,6 +26,7 @@ export function ScopeDialog({s,request,busy,error,onClose,onSave,onAdvanced}){
  return <div className="overlay scope-overlay" onClick={e=>{if(e.target===e.currentTarget&&!saving)onClose()}}><section className="dialog scope-dialog" role="dialog" aria-modal="true" aria-label={edit?'Editar cobrança':'Excluir cobrança'}>
  <div className="sectionhead"><div><h2>{edit?'Editar':'Excluir'} {target?.installment?'parcela':target?.recurring?'cobrança recorrente':'compra'}</h2><small className="muted">{selected?.name} · {monthLabel(request.month)}</small></div><button className="smallbtn" aria-label="Cancelar" onClick={onClose} disabled={saving}><X size={20}/></button></div>
  {!target?<div className="alert">Cobrança não encontrada. Atualize a página.</div>:<>
+ <p className="footnote">{binding.card?.name} · {binding.account?.name || binding.error} · {statusLabel(selected)}</p>
  {edit&&<div className="formgrid scope-fields"><label className="field">Descrição<input value={draft.name} maxLength={200} onChange={e=>set('name',e.target.value)}/></label><label className="field">Valor da cobrança<MoneyInput value={draft.amount} onChange={v=>set('amount',v)}/></label><label className="field">Categoria<select value={draft.category} onChange={e=>set('category',e.target.value)}>{[...new Set([draft.category,...s.categories])].map(c=><option key={c} value={c}>{c||'Selecione'}</option>)}</select></label><label className="field">Classificação<select value={draft.person} onChange={e=>set('person',e.target.value)}><option value="shared">Compartilhada</option>{s.config.names.map((n,i)=><option key={i} value={String(i)}>Individual · {n}</option>)}</select></label></div>}
  <h3>Aplicar alteração a</h3>
  <div className="scope-options">{[['single','Somente este mês','Preserva as demais cobranças.'],...(multi?[['future','Este mês e os seguintes','Preserva todas as cobranças anteriores.']]:[])].map(([k,n,sub])=><label key={k} className={'scope-option '+(actualScope===k?'selected':'')}><input type="radio" name="scope" checked={actualScope===k} onChange={()=>{setScope(k);setVerified(false);setWarn(false)}}/><span><b>{n}</b><small>{sub}</small></span></label>)}</div>

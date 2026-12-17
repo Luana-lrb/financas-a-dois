@@ -1,7 +1,7 @@
 
 import React,{useState} from 'react';
 import {Wallet,TrendingUp,ArrowDownLeft,ArrowUpRight,CreditCard,ChartNoAxesCombined,ChevronRight,Info,X,CalendarDays,AlertTriangle} from 'lucide-react';
-import {money,today,currentMonth,shift,day,monthLabel,monthRows,metrics,cardCredit,sum,kind} from './finance';
+import {money,today,currentMonth,shift,day,monthLabel,monthRows,metrics,cardCredit,sum,kind,statusLabel} from './finance';
 import {accountPosition} from './cardLedger';
 import {limitInfo,categoryColor} from './limits';
 import {budgetCategories} from './budgetDetails';
@@ -27,19 +27,20 @@ export function Dashboard({s,month,v,b,c,Chart,Progress,onNavigate,onBankBalance
  // Display existing audited debt by invoice competence, not forecasts or future charges counted twice.
  const bills=credits.flatMap(({card,credit})=>credit.bills.filter(x=>x.unpaid>0).map(x=>({id:card.id+'|'+x.month,name:card.name,card:card.id,month:x.month,date:day(x.month,card.due),amount:x.unpaid}))).sort((a,b)=>a.date.localeCompare(b.date));
  const monthBills=bills.filter(x=>x.month===month),open=sum(monthBills),nextBill=bills.find(x=>x.date>=now);
- const currentAssets=month===current?v:metrics(s,current);
+ const audits=new Map(credits.map(({card,credit})=>[card.id,credit]));
+ const currentAssets=month===current?v:metrics(s,current,audits);
  const installment=limitInfo(s,month);
  const categoryRows=budgetCategories([...new Set(v.expenses.map(x=>x.category||'Sem categoria'))],v.expenses.map(x=>({...x,category:x.category||'Sem categoria'})),{}).filter(x=>x.amount!==0).sort((a,b)=>b.amount-a.amount);
  // Use exactly the categories and scope of the monthly planning screen.
  const budget=budgetCategories(s.categories,v.shared,s.budgets[month]).filter(x=>x.budget>0&&x.amount/x.budget>=.8).sort((a,b)=>b.amount/b.budget-a.amount/a.budget);
  const nextEnd=shift(current,1)+'-31';
- const upcoming=[...monthRows(s,current),...monthRows(s,shift(current,1))].filter(x=>x.type==='expense'&&!x.card&&x.status!=='paid'&&x.date<=nextEnd).map(x=>({id:x.id,name:x.name,date:x.date,amount:x.amount,month:x.ref||x.date.slice(0,7)}));
+ const upcoming=[...monthRows(s,current,audits),...monthRows(s,shift(current,1),audits)].filter(x=>x.type==='expense'&&!x.card&&x.status!=='paid'&&x.date<=nextEnd).map(x=>({id:x.id,name:x.name,date:x.date,amount:x.amount,month:x.ref||x.date.slice(0,7)}));
  const due=[...upcoming,...bills.filter(x=>x.date<=nextEnd)].sort((a,b)=>a.date.localeCompare(b.date));
  const recent=[...v.rows].filter(x=>x.date<=now).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
  const shares=[{name:'Compartilhadas',amount:v.sharedTotal,color:'var(--navy)'},...c.names.map((name,i)=>({name,amount:v.individual[i],color:i===0?'var(--terracotta)':'var(--action)'}))];
  const shareMax=Math.max(1,...shares.map(x=>Math.abs(x.amount)));
- const history=Array.from({length:6},(_,i)=>{const m=shift(month,i-5),z=metrics(s,m);return {label:monthShort(m),a:z.expected,b:z.expenseTotal};});
- const portfolio=Array.from({length:6},(_,i)=>{const m=shift(current,i-5);return {m,value:metrics(s,m).assets};});
+ const history=Array.from({length:6},(_,i)=>{const m=shift(month,i-5),z=metrics(s,m,audits);return {label:monthShort(m),a:z.expected,b:z.expenseTotal};});
+ const portfolio=Array.from({length:6},(_,i)=>{const m=shift(current,i-5);return {m,value:metrics(s,m,audits).assets};});
  const portfolioMax=Math.max(1,...portfolio.map(x=>x.value));
  const openDetail=k=>setDetail(k);
  const jump=(p,m,card,type)=>{setDetail(null);onNavigate(p,m,card,type)};
@@ -98,7 +99,7 @@ export function Dashboard({s,month,v,b,c,Chart,Progress,onNavigate,onBankBalance
       <div className="dash-legend"><span><i style={{background:'var(--income-chart)'}}/>Receitas</span><span><i style={{background:'var(--expense-chart)'}}/>Despesas</span><small>6 meses</small></div><Chart data={history}/>
     </Panel>
     {s.investments.length>0&&<Panel title="Evolução do patrimônio" action="Investimentos" onAction={()=>jump(6,current)}><div className="dash-portfolio">{portfolio.map(x=><div key={x.m}><span title={money(x.value)} style={{height:positive(x.value)/portfolioMax*100+'%'}}/><small>{monthShort(x.m)}</small></div>)}</div><details className="dash-more"><summary>Valores por mês</summary>{portfolio.map(x=><Row key={x.m} name={monthShort(x.m)} value={money(x.value)}/>)}</details></Panel>}
-    <Panel title="Últimos lançamentos" action="Ver todos" onAction={()=>jump(1)}>{recent.length?recent.map(x=><Row key={x.id} name={x.name} sub={shortDate(x.date)+' · '+(x.category||kind[x.type])} value={money(x.amount)} tone={x.type==='expense'?'red':x.type==='income'?'green':''} onClick={()=>jump(1,month,undefined,x.type)}/>):<p className="dash-empty">Nenhum lançamento neste período.</p>}</Panel>
+    <Panel title="Últimos lançamentos" action="Ver todos" onAction={()=>jump(1)}>{recent.length?recent.map(x=><Row key={x.id} name={x.name} sub={shortDate(x.date)+' · '+(x.category||kind[x.type])+' · '+statusLabel(x)} value={money(x.amount)} tone={x.type==='expense'?'red':x.type==='income'?'green':''} onClick={()=>jump(1,month,undefined,x.type)}/>):<p className="dash-empty">Nenhum lançamento neste período.</p>}</Panel>
    </div>
    {detail&&<div className="overlay" onClick={()=>setDetail(null)}><section role="dialog" aria-modal="true" aria-label={detailTitles[detail]} className="dialog dash-detail" onClick={e=>e.stopPropagation()}><div className="sectionhead"><h2>{detailTitles[detail]}</h2><button className="smallbtn" aria-label="Fechar detalhes" onClick={()=>setDetail(null)}><X size={20}/></button></div>{details}</section></div>}
  </div>;
