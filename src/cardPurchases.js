@@ -50,21 +50,57 @@ export function collectPurchases(s,month,history,credits,now=today()){
      const identities=[source.importFingerprint,source.nubankImportKey,...(source.linkedImports||[])].filter(Boolean).map(k=>x.card+'|'+m+'|'+k);
      if(identities.some(k=>imports.has(k)))continue;
      identities.forEach(k=>imports.add(k));
-     rows.push({key,row:charge,source,series:linkedSeries(s,charge),mode:modality(charge),person:personKey(charge),card:c,...situation});
+     // O cadastro inicial pode ter apenas a competência e uma data artificial.
+     const initial=source.setupImported&&!source.nubankImported&&!source.importFingerprint&&!source.importedObligation;
+     const purchaseDate=x.chargeDate||source.purchaseDate||source.originalDate||
+       (initial||String(source.id).endsWith('-opening')||x.generated?'':source.date);
+     rows.push({key,row:charge,purchaseDate,source,series:linkedSeries(s,charge),mode:modality(charge),person:personKey(charge),card:c,...situation});
    }
  }
- return rows.sort((a,b)=>b.row.ref.localeCompare(a.row.ref)||b.row.date.localeCompare(a.row.date)||a.row.name.localeCompare(b.row.name));
+ return rows;
 }
-export function filterPurchases(rows,f){
+export function purchaseRange(f,now=today()){
+ const month=now.slice(0,7);
+ switch(f.period){
+   case 'today': return [now,now];
+   case 'week':
+   case 'days30': {
+     const start=new Date(now+'T00:00:00Z');
+     start.setUTCDate(start.getUTCDate()-(f.period==='week'?6:29));
+     return [start.toISOString().slice(0,10),now];
+   }
+   case 'month': return [month+'-01',day(month,31)];
+   case 'previous': {
+     const previous=shift(month,-1);
+     return [previous+'-01',day(previous,31)];
+   }
+   case 'custom': return [f.from,f.to];
+   default: return null;
+ }
+}
+const byDescription=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
+function comparePurchases(a,b,order){
+ let diff=0;
+ if(order==='description') diff=byDescription.compare(a.row.name,b.row.name);
+ if(order==='high') diff=b.row.amount-a.row.amount;
+ if(order==='low') diff=a.row.amount-b.row.amount;
+ if(diff) return diff;
+ if(Boolean(a.purchaseDate)!==Boolean(b.purchaseDate)) return a.purchaseDate?-1:1;
+ const direction=order==='oldest'?1:-1;
+ return direction*((a.purchaseDate||'').localeCompare(b.purchaseDate||'')||a.row.ref.localeCompare(b.row.ref))||a.key.localeCompare(b.key);
+}
+export function filterPurchases(rows,f,now=today()){
  const query=normalize(f.search);
+ const range=purchaseRange(f,now);
  return rows.filter(x=>
+   (!range||x.purchaseDate&&x.purchaseDate>=range[0]&&x.purchaseDate<=range[1])&&
    (!query||normalize(x.row.name+' '+(x.row.notes||'')+' '+(x.row.description||'')).includes(query))&&
    (f.mode==='all'||x.mode===f.mode)&&
    (f.category==='all'||(x.row.category||'Sem categoria')===f.category)&&
    (f.card==='all'||x.row.card===f.card)&&
    (f.person==='all'||x.person===f.person)&&
    (f.type==='all'||(x.person==='shared'?'shared':'individual')===f.type)&&
-   (f.status==='all'||x.status===f.status));
+   (f.status==='all'||x.status===f.status)).sort((a,b)=>comparePurchases(a,b,f.order));
 }
 export function recurringCancellation(s,series,cut,now=today()){
  if(!series||!/^\d{4}-\d{2}-\d{2}$/.test(cut)||cut<=now)return {error:'Escolha uma data futura.',end:''};

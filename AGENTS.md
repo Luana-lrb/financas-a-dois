@@ -6,7 +6,9 @@ Estas instruções valem para todo o repositório. Leia o README para entender a
 
 - Confira `git status -sb` e a branch atual. Preserve o trabalho existente. Crie uma branch `codex/<descricao>` para cada alteração.
 - Antes de editar, acompanhe o dado desde a entrada até a persistência e os relatórios. Avalie os efeitos nos dois integrantes, meses anteriores e futuros, orçamento, cartões, conciliação, investimentos, metas e backups.
-- Mantenha o escopo pequeno. Revise o diff e os arquivos novos antes de preparar commits. Solicite aprovação explícita da responsável antes de mesclar na `main` e antes de publicar em produção. A integração da Vercel pode publicar automaticamente no merge. Obtenha aprovação para ambos antes de disparar esse fluxo.
+- A responsável autoriza permanentemente a publicação automática das melhorias solicitadas neste projeto, incluindo interface, funcionalidades, correções e refatorações rotineiras. Não peça nova confirmação para essas alterações.
+- Revise o diff e os arquivos novos, execute os testes disponíveis e valide a compilação. Nunca publique com erros de compilação ou falhas conhecidas nos testes. Faça um commit descritivo e envie as alterações ao GitHub na branch de produção da Vercel (atualmente `main`). Confira a base remota antes de integrar e nunca force o push. Acompanhe o deploy até a conclusão quando houver acesso e informe resumidamente as alterações, validações e resultado da publicação.
+- Solicite autorização prévia para exclusão de dados, migrações destrutivas, mudanças sensíveis de segurança, custos adicionais ou operações irreversíveis. Preserve os dados no Supabase e o acesso compartilhado do casal.
 
 ## Arquitetura e interface
 
