@@ -48,15 +48,15 @@ test('separa projeção, status legado, despesas futuras e recorrências efetiva
  s.fixed=[{id:'r',name:'Serviço',card:'card',start:month,due:3,amount:999,frequency:1}]
  s.overrides['r-'+month]={status:'paid'}
  let d=inspect(s)
- assert.equal(d.final,700)
+ assert.equal(d.final,2029)
  assert.equal(d.paid,0)
- assert.equal(d.forecast,1629)
- assert.equal(d.ledger.used,700)
+ assert.equal(d.forecast,300)
+ assert.equal(d.ledger.used,2029)
  s.overrides['r-'+month].posted=true
  d=inspect(s)
- assert.equal(d.recurring,999)
- assert.equal(d.remaining,1699)
- assert.equal(d.ledger.used,1699)
+ assert.equal(d.recurring,1329)
+ assert.equal(d.remaining,2029)
+ assert.equal(d.ledger.used,2029)
  assert.equal(d.next,999)
 })
 

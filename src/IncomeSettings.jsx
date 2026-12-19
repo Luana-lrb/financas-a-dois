@@ -4,7 +4,7 @@ import {Plus,Pencil,Trash2,X,CalendarDays,AlertTriangle,Check} from 'lucide-reac
 import {money,today,monthLabel,id,shift,monthRows} from './finance';
 import {MoneyInput} from './MoneyInput';
 import {Category} from './improvements';
-import {incomeEffective,incomeSchedule,incomeChange,incomeKey,incomeRecurring,incomeReviewRows,incomeReviewApply,incomeLink} from './incomeSources';
+import {editReceipt,incomeEffective,incomeSchedule,incomeChange,incomeKey,incomeRecurring,incomeReviewRows,incomeReviewApply,incomeLink} from './incomeSources';
 import {installmentsByMonth,limitInfo} from './limits';
 const frequencies={1:'Mensal',2:'Bimestral',3:'Trimestral',6:'Semestral',12:'Anual'};
 const statuses={active:'Ativa',suspended:'Suspensa',ended:'Encerrada'};
@@ -69,9 +69,42 @@ function IncomeEditor({s,month,busy,onSave,request,onClose}){
 }
 export function IncomeReceipt({s,row,busy,onClose,onSave}){
  const [name,setName]=useState(row.name),[category,setCategory]=useState(row.category||'Outras receitas'),[person,setPerson]=useState(String(row.person??'shared')),[amount,setAmount]=useState(row.amount),[date,setDate]=useState(row.status==='paid'?row.date:today()),[account,setAccount]=useState(row.account||''),[error,setError]=useState(''),[saving,setSaving]=useState(false);
- async function submit(e){e.preventDefault();if(saving||busy)return;if(!name.trim()||name.length>200||!Number.isSafeInteger(amount)||amount<=0||!date||date>today()||!s.accounts.some(x=>x.id===account)){setError('Informe valor positivo, data realizada e conta de destino.');return;}if(s.closed.includes(row.ref)||s.closed.includes(date.slice(0,7))||row.status==='paid'&&s.closed.includes(row.date.slice(0,7))){setError('Há mês encerrado. Reabra em Relatórios.');return;}
- setSaving(true);setError('');try{const next=JSON.parse(JSON.stringify(s));if(row.generated){next.overrides[row.id]={...next.overrides[row.id],name:name.trim(),category,person,amount,date,account,status:'paid',plannedAmount:row.plannedAmount??row.amount};}else {next.entries=next.entries.map(x=>x.id===(row.source||row.id)?{...x,name:name.trim(),category,person,amount,date,account,status:'paid',...(row.incomeOccurrence?{recurringOccurrenceId:row.incomeOccurrence,recurringKind:'income'}:{})}:x);if(row.incomeOccurrence)next.overrides[row.incomeOccurrence]={...next.overrides[row.incomeOccurrence],hidden:true};}if(await onSave(next))onClose();else setError('Não foi possível salvar.');}finally{setSaving(false);}}
- return <div className="overlay scope-overlay"><form className="dialog income-editor" onSubmit={submit}><div className="sectionhead"><h2>{row.status==='paid'?'Editar recebimento':'Confirmar recebimento'}</h2><button type="button" className="smallbtn" aria-label="Fechar" onClick={onClose}><X size={20}/></button></div><b>{row.name}</b><small className="muted">Competência: {monthLabel(row.ref||row.date.slice(0,7))}</small><Input label="Descrição"><input required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></Input><Input label="Categoria"><select value={category} onChange={e=>setCategory(e.target.value)}>{[...new Set([...categories,category])].map(c=><option key={c}>{c}</option>)}</select></Input><Input label="Integrante"><select value={person} onChange={e=>setPerson(e.target.value)}>{s.config.names.map((n,i)=><option key={i} value={String(i)}>{n}</option>)}<option value="shared">Casal</option></select></Input><Input label="Valor efetivamente recebido"><MoneyInput value={amount} onChange={setAmount}/></Input><Input label="Data efetiva"><input type="date" required max={today()} value={date} onChange={e=>setDate(e.target.value)}/></Input><Input label="Conta de destino"><select required value={account} onChange={e=>setAccount(e.target.value)}><option value="">Selecione</option>{s.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Input>{!s.accounts.length&&<p className="footnote">Cadastre uma conta em Configurações ou no card Saldo disponível hoje.</p>}{error&&<div className="alert">{error}</div>}<div className="cc-main-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" disabled={busy||saving}>{saving?'Salvando…':'Confirmar'}</button></div></form></div>;
+
+ const [plannedAmount,setPlan]=useState(row.forecastAmount??row.plannedAmount??row.amount)
+ const [plannedDate,setDue]=useState(row.plannedDate||row.date)
+ const [notes,setNotes]=useState(row.notes||''),[scope,setScope]=useState('single')
+ const [status,setStatus]=useState(row.confirmNow||row.status==='paid'?'paid':'pending')
+ async function submit(e){
+   e.preventDefault()
+   if(saving||busy)return
+   setSaving(true)
+   try{
+     const next=editReceipt(s,row,{name,category,person,amount,date,account,plannedAmount,plannedDate,status,scope,notes},today())
+     if(await onSave(next))onClose()
+     else setError('Não foi possível salvar. Confira se os dados foram atualizados.')
+   }catch(err){setError(err.message)}finally{setSaving(false)}
+ }
+ return <div className="overlay scope-overlay"><form className="dialog income-editor" onSubmit={submit}>
+   <div className="sectionhead"><h2>{row.confirmNow?'Confirmar recebimento':'Editar receita'}</h2><button type="button" className="smallbtn" aria-label="Fechar" onClick={onClose}><X size={20}/></button></div>
+   {row.incomeOccurrence&&<small>Competência de origem · {monthLabel(row.ref)}</small>}
+   <div className="formgrid">
+   <Input label="Descrição"><input required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></Input><Input label="Categoria"><select value={category} onChange={e=>setCategory(e.target.value)}>{[...new Set([...categories,category])].map(c=><option key={c}>{c}</option>)}</select></Input><Input label="Responsável"><select value={person} onChange={e=>setPerson(e.target.value)}>{s.config.names.map((n,i)=><option key={i} value={String(i)}>{n}</option>)}<option value="shared">Casal</option></select></Input>
+   <Input label="Valor previsto"><MoneyInput value={plannedAmount} onChange={setPlan}/></Input>
+   <Input label="Data prevista"><input type="date" required value={plannedDate} onChange={e=>setDue(e.target.value)}/></Input>
+   <Input label="Situação"><select value={status} onChange={e=>setStatus(e.target.value)}><option value="pending">Pendente</option><option value="paid">Recebido</option></select></Input>
+   <Input label="Conta de destino"><select required={status==="paid"} value={account} onChange={e=>setAccount(e.target.value)}><option value="">Selecione</option>{s.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Input>
+   {status==='paid'&&<>
+     <Input label="Valor efetivamente recebido"><MoneyInput value={amount} onChange={setAmount}/></Input>
+     <Input label="Data efetiva"><input type="date" required max={today()} value={date} onChange={e=>setDate(e.target.value)}/></Input>
+   </>}
+   <Input label="Observações"><input maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)}/></Input>
+   {row.incomeOccurrence&&<Input label="Aplicar previsão a"><select value={scope} onChange={e=>setScope(e.target.value)}><option value="single">Somente este lançamento</option><option value="future">Este lançamento e os seguintes</option></select></Input>}
+   </div>
+   {scope==='future'&&<small>O dia e os dados previstos serão usados nas próximas ocorrências. A confirmação vale apenas para este lançamento.</small>}
+   {status==='pending'&&row.status==='paid'&&<p className="notice">Salvar como pendente desfaz o recebimento e mantém a previsão.</p>}
+   {error&&<div className="alert" role="alert">{error}</div>}
+   <div className="cc-main-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" disabled={busy||saving}>{saving?'Salvando…':'Salvar'}</button></div>
+ </form></div>
 }
 
 export function IncomeReview({s,month,busy,onSave,onClose}){

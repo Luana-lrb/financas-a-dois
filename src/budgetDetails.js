@@ -11,6 +11,7 @@ export function expenseType(row){
 }
 export function expenseStatus(row,asOf){
  if(row.card){
+  if(row.cardMode==='recurring'&&row.posted===false)return 'Previsto';
   return row.status==='paid'?'Pago':'Em aberto';
  }else if(row.status==='paid'&&row.date<=asOf)return 'Pago';
  return 'Pendente';

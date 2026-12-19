@@ -72,6 +72,7 @@ export function InvoiceEditor({state:s,cardId,month,busy,error,onClose,onSave,on
       {(problem||error)&&<div className="alert">{problem||error}</div>}
       {closed&&<div className="notice">Mês encerrado. Reabra em Relatórios para editar.</div>}
       <div className="invoice-metrics">
+        {!!detail.forecasts.length&&<div><span>Total previsto com cobranças futuras</span><strong>{money(total+detail.forecast)}</strong></div>}
         <div><span>Total líquido</span><strong>{money(total)}</strong></div>
         <div><span>Pagamentos aplicados</span><strong>{money(paid)}</strong></div>
         <div><span>Saldo em aberto identificado</span><strong>{money(outstanding)}</strong></div>

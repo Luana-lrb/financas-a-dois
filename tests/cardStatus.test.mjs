@@ -73,7 +73,7 @@ test('cobrança recorrente confirmada permanece aberta até a baixa, sem quitar 
   assert.equal(charge(s).posted,true)
   s.entries.push(payment(1200))
   assert.equal(charge(s).status,'paid')
-  assert.equal(charge(s,feb).posted,false)
+  assert.equal(charge(s,feb).posted,true)
   assert.equal(charge(s,feb).status,'pending')
 })
 test('revisão identifica divergências sem regravar contas, despesas ou pagamentos',()=>{

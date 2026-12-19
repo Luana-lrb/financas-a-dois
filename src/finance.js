@@ -48,6 +48,7 @@ export function cardBinding(s, id) {
   return {card, account, error}
 }
 export function statusLabel(row) {
+  if (row.card && row.cardMode==='recurring' && row.posted===false) return 'Previsto'
   if (row.type === 'expense' && row.card) return row.status === 'paid' ? 'Pago' : 'Em aberto'
   if (row.status !== 'paid') return 'Pendente'
   if (row.type === 'income') return 'Recebido'
@@ -78,7 +79,7 @@ export function monthRows(s, m, credits = new Map()) {
     if (row.type !== 'expense' || !row.card) continue
     if (!credits.has(row.card)) credits.set(row.card,cardCredit(s,row.card))
     const {account} = cardBinding(s,row.card)
-    if (row.cardMode === 'recurring') row.posted = row.posted === true
+    if (row.cardMode === 'recurring') row.posted = credits.get(row.card).items.some(i=>i.month===m&&i.id===row.id)
     row.status = invoiceStatus(credits.get(row.card),row)
     if (account) row.account = account.id
   }
@@ -106,7 +107,7 @@ export function scheduledRows(s, m) {
           date: day(m, x.firstBillDay || s.cards.find(c => c.id === x.card)?.due || 10),
         });
       }
-    } else if (x.date.slice(0, 7) === m)
+    } else if ((x.type==='income'&&x.editedPlan&&x.plannedDate||x.date).slice(0, 7) === m)
       rows.push({ ...x, source: x.id, ref: m });
   }
   rows.push(...incomeRows(s,m));
@@ -170,7 +171,7 @@ export function metrics(s, m, credits) {
   const receivedRows=confirmedIncomeRows(s,m,today());
   const received = sum(receivedRows),
     expected = income.reduce((n,x)=>n+Number(x.forecastAmount??x.amount??0),0);
-  const recurring=incomeRecurring(s,m),extraIncome=sum(income.filter(x=>!x.incomeSource)),reviewIncome=incomeReviewRows(s,m);
+  const recurring=incomeRecurring(s,m),extraIncome=income.filter(x=>!x.incomeSource).reduce((n,x)=>n+(x.forecastAmount??x.amount),0),reviewIncome=incomeReviewRows(s,m);
   const invest = sum(rows.filter(x => x.type === 'invest')),
     withdraw = sum(rows.filter(x => x.type === 'withdraw'));
   const paidShared = sum(

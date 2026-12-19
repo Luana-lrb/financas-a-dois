@@ -62,7 +62,12 @@ export function incomeRows(s,m){
    const automatic=!closed&&!explicit?s.entries.find(e=>incomeAutoLink(s,e)?.key===key):null;
    const e=explicit||automatic;
    const v=q||incomeEffective(x,m);
-   const base={id:key,source:x.id,type:'income',generated:true,incomeSource:true,incomeOccurrence:key,name:v.name,person:v.person,category:v.category,account:v.account||'',amount:v.amount,date:q?.date||incomeDay(m,v.due),status:'pending',plannedAmount:q?.amount??0,forecastAmount:q?.amount??0,ref:m};
+   const base={id:key,source:x.id,type:'income',generated:true,incomeSource:true,incomeOccurrence:key,name:v.name,person:v.person,category:v.category,notes:v.notes||"",plannedDate:q?.date||incomeDay(m,v.due),account:v.account||'',amount:v.amount,date:q?.date||incomeDay(m,v.due),status:'pending',plannedAmount:q?.amount??0,forecastAmount:q?.amount??0,ref:m};
+   const saved=e||o;
+   if(saved.editedPlan&&(e||!o.hidden)){
+     rows.push({...base,...saved,source:e?.id||x.id,generated:!e,incomeOccurrence:key,incomeSource:true,forecastAmount:saved.plannedAmount,ref:m});
+     continue;
+   }
    if(e){
      if(e.status!=='paid'&&!q&&!closed)continue;
      const actual=e.status==='paid'||closed;
@@ -78,6 +83,41 @@ export function incomeRows(s,m){
 export function incomeRecurring(s,m){
  if(s.incomeSchema!==2){const c=s.monthConfig?.[m]||s.config;return (m>=c.start?(c.salaries||[]).reduce((a,b)=>a+Number(b||0),0):0)+(s.incomeSources||[]).filter(x=>x.start<=m&&(!x.end||m<=x.end)).reduce((n,x)=>n+Number(x.amount||0),0);}
  return (s.incomeSources||[]).reduce((n,x)=>n+(incomeSchedule(x,m)?.amount||0),0);
+}
+export function editReceipt(s,row,form,asOf){
+ const {plannedAmount,plannedDate,status,category,person,account,notes}=form
+ const paid=status==='paid',date=paid?form.date:plannedDate,amount=paid?form.amount:plannedAmount
+ const name=form.name.trim(),key=row.incomeOccurrence,month=row.ref||row.date.slice(0,7)
+ if(!name||name.length>200||!plannedDate||![amount,plannedAmount].every(n=>Number.isSafeInteger(n)&&n>0))
+   throw Error('Confira descrição, datas e valores positivos.')
+ if(paid&&(!date||date>asOf||!s.accounts.some(x=>x.id===account)))throw Error('Informe a conta e uma data de recebimento até hoje.')
+ if([month,row.date.slice(0,7),plannedDate.slice(0,7),date.slice(0,7)].some(m=>s.closed.includes(m)))
+   throw Error('Há mês encerrado. Reabra em Relatórios.')
+ const source=key&&s.incomeSources.find(x=>incomeKey(x,month)===key)
+ if(key&&!source)throw Error('Confira o vínculo com a fonte de renda.')
+ const fields={name,category,person,account,notes}
+ const next=source&&form.scope==='future'
+   ?incomeChange(s,source.id,month,'future',{...fields,amount:plannedAmount,due:Number(plannedDate.slice(8))})
+   :JSON.parse(JSON.stringify(s))
+ const patch={...fields,amount,date,status,plannedDate,plannedAmount,editedPlan:true}
+ if(!paid&&row.status==='paid'){
+   patch.previousReceipt={date:row.date,amount:row.amount,account:row.account||''}
+ }
+ if(row.generated){
+   next.overrides[key]={...next.overrides[key],...patch}
+ }else{
+   const entry=next.entries.find(x=>x.id===row.id&&x.type==='income')
+   if(!entry)throw Error('Atualize os lançamentos antes de editar.')
+   Object.assign(entry,patch)
+   if(key){
+     Object.assign(entry,{recurringOccurrenceId:key,recurringKind:'income'})
+     next.overrides[key]={...next.overrides[key],hidden:true}
+   }else{
+     entry.forecastAmount=plannedAmount
+     if(!entry.recurringOccurrenceId)entry.incomeDecision='extra'
+   }
+ }
+ return next
 }
 export function incomeChange(s,sourceId,month,scope,patch){
  const next=JSON.parse(JSON.stringify(s)),x=next.incomeSources.find(r=>r.id===sourceId);

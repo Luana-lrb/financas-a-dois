@@ -36,7 +36,7 @@ export function auditCredit(s,cardId,asOf,{shift,monthDiff,day,fixedOccurrence})
     const initialDate=s.config?.setupReference?s.config.setupReference+'-01':'';
     const knownDate=initial||opening?(initialDate||x.date):x.date;
     if((!initial&&!opening&&(!x.date||x.date>asOf))||((initial||opening)&&initialDate&&initialDate>asOf))continue;
-    if(x.status==='forecast'||x.status==='planned'||x.type==='expense'&&(x.cardMode==='recurring'||x.creditForecast===true)&&x.posted!==true)continue;
+    if(x.status==='forecast'||x.status==='planned'||x.type==='expense'&&x.cardMode!=='recurring'&&x.creditForecast===true&&x.posted!==true)continue;
     if(x.type==='payment'){
       if(x.amount>0)payments.push({id:x.id,name:x.name,date:x.date,month:x.billMonth||x.date.slice(0,7),unlinked:!validMonth(x.billMonth),amount:x.amount,status:x.status,advance:x.creditAdvance===true,applied:0,unmatched:0});
       continue;
@@ -54,17 +54,17 @@ export function auditCredit(s,cardId,asOf,{shift,monthDiff,day,fixedOccurrence})
       add({...x,...x.installmentEdits?.[m]},m,amount,p+1+Number(x.paidBefore||0),Number(x.originalParts||count),origin,knownDate);
     }
   }
-  // Recurrences are projected, but only confirmed charges consume current credit.
+  // The contractual charge date activates one occurrence without a database write.
   const now=asOf.slice(0,7);
   for(const x of s.fixed||[]){
-    if(!validMonth(x.start)||x.active===false)continue;
-    const count=Math.min(600,Math.max(0,monthDiff(x.start,now)));
+    if(!validMonth(x.start))continue;
+    const start=[x.start,...(x.history||[]).map(v=>v.series.start)].sort()[0];
+    const count=Math.min(600,Math.max(0,monthDiff(start,now)));
     for(let i=0;i<=count;i++){
-      const m=shift(x.start,i),r=fixedOccurrence(s,x,m,{shift,monthDiff,day});
+      const m=shift(start,i),r=fixedOccurrence(s,x,m,{shift,monthDiff,day});
       if(!r||r.card!==cardId||r.type!=='expense'||r.chargeDate>asOf)continue;
       if(occurrences.has(r.id))continue;
-      if(r.posted!==true){notices.push({kind:'forecast',name:r.name,month:r.ref,amount:r.amount,text:'Cobrança recorrente sem confirmação de lançamento no cartão. Não compromete o limite.'});continue;}
-      add(r,r.ref,r.amount,1,1,'Cobrança recorrente confirmada',r.chargeDate);
+      add(r,r.ref,r.amount,1,1,'Cobrança recorrente na data contratada',r.chargeDate);
     }
   }
   const raw=items.filter(x=>x.amount>0);

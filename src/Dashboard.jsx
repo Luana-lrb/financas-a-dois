@@ -46,7 +46,7 @@ export function Dashboard({s,month,v,b,c,Chart,Progress,onNavigate,onBankBalance
  const jump=(p,m,card,type)=>{setDetail(null);onNavigate(p,m,card,type)};
  const detailTitles={cash:'Saldo disponível hoje',free:'Saldo previsto do mês',income:'Renda conjunta',expenses:'Despesas totais',bills:'Faturas em aberto',assets:'Patrimônio investido'};
  const details=detail==='free'?<>
-   {[[ 'Renda efetivamente recebida',v.received],['Despesas compartilhadas',-v.sharedTotal],...c.names.map((name,i)=>['Gastos de '+name,-v.individual[i]]),['Aportes',-v.invest],['Resgates',v.withdraw],['Saldo previsto do mês',v.free]].map(([name,value])=><Row key={name} name={name} value={money(value)}/>)}
+   {[[ 'Renda efetivamente recebida',v.received],['Despesas compartilhadas',-v.sharedTotal],...c.names.map((name,i)=>['Gastos de '+name,-v.individual[i]]),['Aportes',-v.invest],['Resgates',v.withdraw],['Saldo com renda recebida',v.free]].map(([name,value])=><Row key={name} name={name} value={money(value)}/>)}
    <Row name="Projeção com toda a renda prevista" value={money(v.projectedFree)}/><p className="footnote">Saldo sobre renda recebida, menos todas as despesas e aportes, mais resgates. Não representa o saldo bancário.</p><button className="btn" onClick={()=>jump(2)}>Abrir planejamento</button>
  </>:detail==='income'?<>
    <Row name="Renda recorrente configurada" value={money(v.recurring)}/><Row name="Receitas avulsas" value={money(v.extraIncome)}/><Row name="Total previsto do mês" value={money(v.expected)}/><Row name="Recebida no mês" value={money(v.received)}/>{v.receivedRows?.some(x=>!v.income.some(r=>r.id===x.id))&&<details className="dash-more"><summary>Recebimentos de outras competências</summary>{v.receivedRows.filter(x=>!v.income.some(r=>r.id===x.id)).map(x=><Row key={x.id} name={x.name} sub={shortDate(x.date)} value={money(x.amount)}/>)}</details>}
@@ -70,7 +70,7 @@ export function Dashboard({s,month,v,b,c,Chart,Progress,onNavigate,onBankBalance
    <div className="dash-topline"><span>Resumo · {monthLabel(month)}</span></div>
    <div className="dash-kpis">
     <Card icon={Wallet} title="Saldo disponível hoje" value={accounts.length?money(cash):'Configurar saldo inicial'} sub={accounts.length?'Ver e atualizar contas':'Informe os valores em conta'} tone={'cash'+(!accounts.length?' cash-empty':'')} onClick={onBankBalances}/>
-    <Card icon={TrendingUp} title="Saldo previsto do mês" value={money(v.free)} sub={"Projeção: "+money(v.projectedFree)} tone={v.free<0?'free deficit':'free'} onClick={()=>openDetail('free')}/>
+    <Card icon={TrendingUp} title="Saldo previsto do mês" value={money(v.projectedFree)} sub={"Com renda recebida: "+money(v.free)} tone={v.projectedFree<0?'free deficit':'free'} onClick={()=>openDetail('free')}/>
     <Card icon={ArrowDownLeft} title="Renda recebida" value={money(v.received)} sub={"Previsto: "+money(v.expected)} tone="income" onClick={()=>openDetail('income')}/>
     <Card icon={ArrowUpRight} title="Despesas totais" value={money(v.expenseTotal)} sub="Mês selecionado" tone="expense" onClick={()=>openDetail('expenses')}/>
     <Card icon={CreditCard} title="Faturas em aberto" value={money(open)} sub={monthShort(month)+(nextBill?' · Próx. '+shortDate(nextBill.date).slice(0,5):' · Sem próximo vencimento')} tone="bills" onClick={()=>openDetail('bills')}/>

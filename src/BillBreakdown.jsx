@@ -61,6 +61,11 @@ function FileCheck({detail}){
     {error&&<p role="alert">{error}</p>}
     {report&&<>
       <p>CSV sem pagamentos · {money(report.net)}<br/>CSV menos total líquido · {money(report.net-detail.final)}</p>
+      {!!report.differences.length&&<details>
+        <summary>Possíveis diferenças de valor ({report.differences.length})</summary>
+        <small>Cadastro menos CSV para descrições e parcelas iguais. Confira antes de corrigir.</small>
+        {report.differences.map((r,i)=><p key={i}>{r.name} · {money(r.amount)}</p>)}
+      </details>}
       {[['Sem par no cadastro',report.fileOnly],['No CSV e ainda previsto',report.forecast],['Sem par no CSV',report.unmatched],['Pagamentos sem mês indicado no CSV',report.payments]].map(([label,rows])=>
         <details key={label}><summary>{label} ({rows.length})</summary>
           {rows.map((r,i)=><p key={i}>{r.title||r.name} · {money(r.amount)} · {r.ref?monthLabel(r.ref):r.date}</p>)}

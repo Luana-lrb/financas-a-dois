@@ -16,5 +16,13 @@ export function compareBill(text,detail){
     if(index<0)fileOnly.push({...row,amount})
     else if(pending.has(unmatched.splice(index,1)[0]))forecast.push(row)
   }
-  return {net,fileOnly,forecast,payments,unmatched}
+  const differences=[]
+  for(const row of fileOnly){
+    const same=x=>normalize(x.name)===normalize(row.name)&&Number(x.part||1)===row.part&&Number(x.parts||x.totalParts||1)===row.totalParts
+    const possible=unmatched.filter(same)
+    if(possible.length===1&&fileOnly.filter(same).length===1){
+      differences.push({name:row.title,amount:possible[0].amount-row.amount})
+    }
+  }
+  return {net,fileOnly,forecast,payments,unmatched,differences}
 }
