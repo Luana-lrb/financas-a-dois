@@ -1211,3 +1211,21 @@ header .fd-mark.header-mark{width:66px!important;height:36px!important;backgroun
 .audit-group[open] summary span::before{content:"− "}
 .audit-group .audit-row{padding:8px;background:var(--panel);border-radius:6px}
 .audit-row b,.audit-group b{white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.record-tools{display:grid;gap:10px;margin:12px 0;min-width:0}
+.record-bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(165px,218px);gap:8px;align-items:end}
+.record-bar .cp-search-input{min-width:0;height:40px}
+.record-bar .btn{min-height:40px}
+.record-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,172px),1fr));gap:10px}
+.record-tools .field,.record-tools input,.record-tools select{min-width:0;max-width:100%}
+.record-chips,.record-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}
+.record-chips button:not(.dash-link){display:inline-flex;align-items:center;gap:5px;border:0;border-radius:16px;background:rgba(80,135,155,.13);color:inherit;padding:6px 10px;font:inherit;max-width:100%;overflow-wrap:anywhere;cursor:pointer}
+.record-summary{margin:10px 0 14px;justify-content:space-between;background:rgba(80,135,155,.09);padding:12px;border-radius:12px}
+.record-summary b{white-space:nowrap}
+@media(max-width:660px){
+.record-bar{grid-template-columns:auto minmax(0,1fr)}
+.record-bar .cp-search-input{grid-column:1/-1}
+.record-fields,.record-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.record-summary b{display:block;white-space:normal;overflow-wrap:anywhere}
+.record-fields input,.record-fields select{width:100%}
+}

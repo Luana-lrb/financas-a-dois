@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {empty} from '../backend/rules.js'
-import {collectPurchases,filterPurchases,purchaseRange} from '../src/cardPurchases.js'
+import {collectPurchases,filterPurchases,purchaseRange,filterEntries,entryTotals,filterError,entryPeriod} from '../src/cardPurchases.js'
 import {invoiceSummary} from '../src/cardLedger.js'
 
 const now='2024-03-03'
@@ -20,6 +20,39 @@ function fixture(){
 }
 const collect=(s,month='2024-03',history=false)=>collectPurchases(s,month,history,new Map(),now)
 const filter=(rows,options)=>filterPurchases(rows,{...defaults,...options},now)
+test('datas adicionais, ordem inversa e limites em centavos são compartilhados',()=>{
+ assert.deepEqual(purchaseRange({period:'yesterday'},'2024-03-01'),['2024-02-29','2024-02-29'])
+ const rows=collect(fixture())
+ assert.deepEqual(filter(rows,{period:'specific',from:now}).map(x=>x.row.name),['Água'])
+ assert.deepEqual(filter(rows,{order:'reverse',min:'9,00',max:'15.00'}).map(x=>x.row.name),['Zebra','Internet','Antiga'])
+ assert.ok(filterError({min:'15',max:'14,99'}))
+ assert.equal(filter(rows,{period:'custom',from:now,to:''}).length,0)
+})
+test('lançamentos combinam filtros, datas efetivas e previstas, origem e destino sem alterar indicadores',()=>{
+ const base={date:now,account:'a',person:'shared',status:'paid',method:'PIX'}
+ const rows=[
+  {...base,id:'i',name:'Crédito',type:'income',amount:2050,plannedDate:'2024-03-01',category:'Bolsa',incomeSource:true},
+  {...base,id:'e',name:'Lanche',type:'expense',amount:110,category:'Alimentação',status:'pending'},
+  {...base,id:'t',name:'Mover',type:'transfer',destination:'b',amount:9000},
+  {...base,id:'p',name:'Fatura',type:'payment',amount:1200}
+ ]
+ const before=structuredClone(rows)
+ const f={basis:'planned',period:'specific',from:'2024-03-01',movement:'income',method:'PIX',account:'a',search:'credito',origin:'source',person:'shared',category:'Bolsa',status:'Recebido',type:'shared',min:'20,50',max:'20,50'}
+ assert.deepEqual(filterEntries(rows,f),[rows[0]])
+ assert.equal(filterEntries(rows,{...f,basis:'actual'}).length,0)
+ assert.deepEqual(filterEntries(rows,{account:'b'}),[rows[2]])
+ assert.deepEqual(filterEntries(rows.slice(0,2),{order:'category'}),[rows[1],rows[0]])
+ assert.deepEqual(entryTotals(filterEntries(rows,{})),{income:2050,expense:110,net:1940})
+ assert.deepEqual(rows,before)
+})
+test('período de lançamentos atravessa competências sem repetir uma fonte de renda',()=>{
+ const s=empty()
+ s.incomeSources=[{id:'r',name:'Bolsa',start:'2024-02',frequency:1,due:28,amount:800}]
+ s.overrides['income-r-2024-02']={status:'paid',amount:800,date:now}
+ const f={period:'specific',from:now,basis:'actual'}
+ const rows=entryPeriod(s,'2024-01',[],f,new Map())
+ assert.equal(filterEntries(rows,f).length,1)
+})
 test('intervalos inclusivos atravessam mês, ano e fevereiro bissexto',()=>{
  const range=period=>purchaseRange({period},now)
  assert.deepEqual(range('today'),[now,now])

@@ -1,3 +1,5 @@
+import {RecordFilters,EntrySummary} from './RecordFilters.jsx'
+import {filterDefaults,entryPeriod,filterEntries} from './cardPurchases.js'
 import React, { useEffect, useState } from 'react';
 import { api, auth, afterReset } from './supabaseClient.js';
 import { AccountSecurity, LoginForm } from './AuthForms.jsx';
@@ -88,6 +90,7 @@ const payMethods = [
   'PIX',
   'Dinheiro',
   'Cartão de débito',
+  'NuPay',
   'Cartão de crédito',
   'Boleto',
   'Transferência bancária',
@@ -315,8 +318,7 @@ function AppMain() {
     [bankBalances,setBankBalances]=useState(false),
     [cardFilter,setCardFilter]=useState('all'),
     [toast, setToast] = useState(''),
-    [search, setSearch] = useState(''),
-    [filter, setFilter] = useState('all'),
+    [entryFilters,setEntryFilters]=useState(filterDefaults),
     [mobile, setMobile] = useState(false),
     [collapsed,setCollapsed]=useState(false),
     [setup,setSetup]=useState(false),
@@ -469,13 +471,10 @@ function AppMain() {
     x.date>today()||!s.accounts.some(a=>a.id===x.account)||x.plannedDate&&x.date<x.plannedDate
   )):[];
   const findings = page===1 ? reviewCardRows(s,v.rows) : [];
-  const entryRows = v.rows.filter(
-    x =>
-      (filter === 'all' || x.type === filter) &&
-      (!search || x.name.toLowerCase().includes(search.toLowerCase()))
-  );
+  const visiblePeriod=page===1?entryPeriod(s,month,v.rows,entryFilters,audits):v.rows
+  const entryRows=page===1?filterEntries(visiblePeriod,entryFilters):v.rows
   const openScope=(row,m,action,initialScope='single')=>{setErr('');setScopeRequest({row,month:m,action,initialScope,revision:data.revision});};
-  const entryActions = x => closed ? <span className="muted">Mês encerrado</span> : (
+  const entryActions = x => s.closed.includes(x.ref||month) ? <span className="muted">Mês encerrado</span> : (
     <Actions
       edit={()=>x.type==='income'?setIncomeReceipt(x):x.type==='expense'&&x.card?openScope(x,x.ref||month,'edit'):open('entries',x.generated?x:s.entries.find(t=>t.id===x.source)||x)}
       duplicate={
@@ -546,7 +545,7 @@ function AppMain() {
             </small>
           )}
         </>,
-        <>{x.date.split('-').reverse().join('/')}{x.type==='payment'&&<div className="muted">Fatura: {monthLabel(x.billMonth||x.date.slice(0,7))}</div>}</>,
+        <>{x.date.split('-').reverse().join('/')}{x.plannedDate&&x.plannedDate!==x.date&&<small style={{display:'block'}}>Prevista · {x.plannedDate.split('-').reverse().join('/')}</small>}{x.type==='payment'&&<div className="muted">Fatura: {monthLabel(x.billMonth||x.date.slice(0,7))}</div>}</>,
         <Category name={x.category || kind[x.type]}/>,
         person(x.person),
         <span className={'amount ' + (x.type === 'expense' ? 'red' : '')}>
@@ -555,11 +554,11 @@ function AppMain() {
         <span className={'pill ' + (x.status === 'paid' ? '' : 'pending')}>
           {statusLabel(x)}{x.type==='income'&&x.status!=='paid'&&x.date<today()?' · em atraso':''}
         </span>,
-        <div className="actions">{x.type==='income'&&x.status!=='paid'&&!closed&&<button className="btn income-confirm" onClick={()=>setIncomeReceipt({...x,confirmNow:true})}><Check size={14}/> Receber</button>}{entryActions(x)}</div>,
+        <div className="actions">{x.type==='income'&&x.status!=='paid'&&!s.closed.includes(x.ref||month)&&<button className="btn income-confirm" onClick={()=>setIncomeReceipt({...x,confirmNow:true})}><Check size={14}/> Receber</button>}{entryActions(x)}</div>,
       ])}
     />
   );
-  const dashboard = () => <Dashboard s={s} month={month} v={v} b={b} c={c} Chart={Chart} Progress={Progress} onIncomeReview={()=>setIncomeReview(true)} onReceive={row=>setIncomeReceipt({...row,confirmNow:true})} onBankBalances={()=>setBankBalances(true)} onNavigate={(p,m,card,type)=>{setSearch('');setFilter(type||'all');if(m)setMonth(m);if(card)setCardFilter(card);else if(p===3)setCardFilter('all');setPage(p);}}/>;
+  const dashboard = () => <Dashboard s={s} month={month} v={v} b={b} c={c} Chart={Chart} Progress={Progress} onIncomeReview={()=>setIncomeReview(true)} onReceive={row=>setIncomeReceipt({...row,confirmNow:true})} onBankBalances={()=>setBankBalances(true)} onNavigate={(p,m,card,type)=>{setEntryFilters({...filterDefaults,movement:type||'all'});if(m)setMonth(m);if(card)setCardFilter(card);else if(p===3)setCardFilter('all');setPage(p);}}/>;
   const planning = () => (
     <>
       <div className="grid">
@@ -1092,7 +1091,7 @@ function AppMain() {
     <Colors.Provider value={s}><div className={'shell ' + (dark ? 'dark ' : '')+(collapsed?'collapsed':'')}>
       <aside className={mobile ? 'menuopen' : ''}>
         <div className="brand"><Mark size={44}/><div className="brand-text">Finanças a Dois<small>Um futuro juntos</small></div><button className="collapse-button" title={collapsed?'Expandir menu':'Recolher menu'} onClick={()=>{if(mobile)setMobile(false);else setCollapsed(!collapsed)}}>{collapsed?<ChevronRight size={18}/>:<ChevronLeft size={18}/>}</button></div>
-        <nav>{pages.map(([name,Icon],i)=><React.Fragment key={name}>{({0:'Visão geral',1:'Gestão financeira',6:'Patrimônio',8:'Análises',9:'Preferências'})[i]&&<div className="nav-group">{({0:'Visão geral',1:'Gestão financeira',6:'Patrimônio',8:'Análises',9:'Preferências'})[i]}</div>}<button title={name} className={i===page?'active':''} onClick={()=>{setPage(i);setMobile(false);setSearch('');setFilter('all')}}><Icon size={18}/><span>{name}</span></button></React.Fragment>)}</nav>
+        <nav>{pages.map(([name,Icon],i)=><React.Fragment key={name}>{({0:'Visão geral',1:'Gestão financeira',6:'Patrimônio',8:'Análises',9:'Preferências'})[i]&&<div className="nav-group">{({0:'Visão geral',1:'Gestão financeira',6:'Patrimônio',8:'Análises',9:'Preferências'})[i]}</div>}<button title={name} className={i===page?'active':''} onClick={()=>{setPage(i);setMobile(false);setEntryFilters(filterDefaults)}}><Icon size={18}/><span>{name}</span></button></React.Fragment>)}</nav>
         <footer><button className="profile-footer" title="Configurações" onClick={()=>{setPage(9);setMobile(false)}}>{user.picture?<img src={user.picture} alt="Perfil"/>:<span className="avatar">{(s.config.names[data.owner?0:1]||user.name||user.email).split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase()}</span>}<span className="profile-text"><b>{s.config.names[data.owner?0:1]}</b><small>Configurações</small></span><Settings size={16}/></button></footer>
       </aside>
       <main>
@@ -1123,7 +1122,15 @@ function AppMain() {
             >
               {dark ? <Sun size={16} aria-label="Modo claro" /> : <Moon size={16} aria-label="Modo escuro" />}
             </Btn>
-            {page===1&&<Btn disabled={busy} onClick={()=>setNubank({revision:data.revision})}><Download size={16}/> Importar lançamentos</Btn>}
+            {page===1&&<Btn disabled={busy} onClick={async()=>{
+              setBusy(true)
+              try{
+                const fresh=(await api.get('/api/family')).data
+                if(!fresh?.state)throw Error()
+                setData(fresh);setErr('');setNubank({revision:fresh.revision})
+              }catch{setErr('Não foi possível consultar os lançamentos da família. Tente novamente.')}
+              finally{setBusy(false)}
+            }}><Download size={16}/> Importar lançamentos</Btn>}
             <Btn
               primary
               className="newmain"
@@ -1153,7 +1160,7 @@ function AppMain() {
         ) : page === 1 ? (
           <div className="panel">
             <div className="sectionhead">
-              <h2>Lançamentos de {monthLabel(month)}</h2>
+              <h2>Lançamentos {entryFilters.period==='all'?'de '+monthLabel(month):'por data'}</h2>
               <Btn onClick={() => exportCSV(entryRows)}>CSV</Btn>
             </div>
             {!!receiptsToCheck.length&&<details className="dash-more">
@@ -1166,27 +1173,9 @@ function AppMain() {
               <p className="footnote">Confira os vínculos em Cartões de crédito. Pagamentos podem ter sido feitos por outra conta. O histórico foi mantido.</p>
               {findings.map(x=><p key={x.id} className="footnote"><b>{x.name}</b> · {x.issues.join(' · ')}</p>)}
             </details>}
-            <div className="filterrow">
-              <input
-                className="filter"
-                placeholder="Buscar descrição"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-              />
-              <select
-                className="filter"
-                value={filter}
-                onChange={e => setFilter(e.target.value)}
-              >
-                <option value="all">Todos os tipos</option>
-                {Object.entries(kind).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {txTable(entryRows.sort((a, b) => b.date.localeCompare(a.date)))}
+            <RecordFilters s={s} rows={visiblePeriod} f={entryFilters} onChange={setEntryFilters}/>
+            <EntrySummary rows={entryRows}/>
+            {txTable(entryRows)}
           </div>
         ) : page === 2 ? (
           planning()
@@ -1215,6 +1204,11 @@ function AppMain() {
       {bankBalances&&<BankBalances s={s} busy={busy} onSave={fn=>mutate(fn,false)} onClose={()=>setBankBalances(false)} onEditEntry={row=>{setBankBalances(false);if(row.type==='income'&&row.incomeSource)setIncomeReceipt(row);else open('entries',row)}}/>}
       {reconcile&&<Reconcile s={s} month={month} busy={busy} onSave={fn=>mutate(fn,false)} onClose={()=>setReconcile(false)} onEdit={(collection,row)=>{setReconcile(false);open(collection,row)}} onCard={(cardId,m)=>{setReconcile(false);setCardFilter(cardId);setMonth(m);setPage(3)}}/>}
       {nubank&&<BankImport state={s} month={month} user={user} busy={busy} error={err} onClose={()=>setNubank(null)} onSave={async(next,count)=>{
+        let fresh
+        try{fresh=(await api.get('/api/family')).data}
+        catch{setErr('Não foi possível conferir a revisão da família. Tente novamente.');return false}
+        if(!fresh?.state){setErr('Não foi possível confirmar o acesso à família.');return false}
+        if(fresh.revision!==nubank.revision){setData(fresh);setNubank({revision:fresh.revision});setErr('Dados atualizados. Confira as correspondências novamente antes de salvar.');return false}
         if(nubank.revision!==data.revision){setErr('Os dados mudaram. Reabra a importação para revisar as duplicatas.');return false;}
         const ok=await save(next,false);
         if(ok){setNubank(null);notify(count?count+' movimentações revisadas e salvas':'Importação desfeita');}
@@ -1361,8 +1355,7 @@ function AppMain() {
               if(destination!==month){
                 setMonth(destination);
                 setPage(1);
-                setSearch('');
-                setFilter('all');
+                if(!modal.row.id)setEntryFilters(filterDefaults);
                 notify('Lançamento atualizado e movido para '+monthLabel(destination));
               }
             }

@@ -1,5 +1,5 @@
 
-import {today,currentMonth,shift,monthDiff,monthRows,day} from './finance.js';
+import {statusLabel,today,currentMonth,shift,monthDiff,monthRows,day} from './finance.js';
 import {invoiceStatus} from './creditAudit.js';
 import {fixedOccurrence} from './cardSchedule.js';
 import {isInstallment} from './limits.js';
@@ -54,7 +54,7 @@ export function collectPurchases(s,month,history,credits,now=today()){
      const initial=source.setupImported&&!source.nubankImported&&!source.importFingerprint&&!source.importedObligation;
      const purchaseDate=x.chargeDate||source.purchaseDate||source.originalDate||
        (initial||String(source.id).endsWith('-opening')||x.generated?'':source.date);
-     rows.push({key,row:charge,purchaseDate,source,series:linkedSeries(s,charge),mode:modality(charge),person:personKey(charge),card:c,...situation});
+     rows.push({key,row:charge,purchaseDate,source,series:linkedSeries(s,charge),mode:modality(charge),classification:personKey(charge),person:personKey({person:x.owner||x.person}),card:c,...situation});
    }
  }
  return rows;
@@ -62,6 +62,13 @@ export function collectPurchases(s,month,history,credits,now=today()){
 export function purchaseRange(f,now=today()){
  const month=now.slice(0,7);
  switch(f.period){
+   case 'specific':return [f.from,f.from]
+   case 'yesterday':{
+     const d=new Date(now+'T00:00:00Z')
+     d.setUTCDate(d.getUTCDate()-1)
+     const iso=d.toISOString().slice(0,10)
+     return [iso,iso]
+   }
    case 'today': return [now,now];
    case 'week':
    case 'days30': {
@@ -82,24 +89,30 @@ const byDescription=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true})
 function comparePurchases(a,b,order){
  let diff=0;
  if(order==='description') diff=byDescription.compare(a.row.name,b.row.name);
+ if(order==='reverse') diff=byDescription.compare(b.row.name,a.row.name)
+ if(order==='category') diff=byDescription.compare(a.row.category||'',b.row.category||'')||byDescription.compare(a.row.name,b.row.name)
  if(order==='high') diff=b.row.amount-a.row.amount;
  if(order==='low') diff=a.row.amount-b.row.amount;
  if(diff) return diff;
  if(Boolean(a.purchaseDate)!==Boolean(b.purchaseDate)) return a.purchaseDate?-1:1;
  const direction=order==='oldest'?1:-1;
- return direction*((a.purchaseDate||'').localeCompare(b.purchaseDate||'')||a.row.ref.localeCompare(b.row.ref))||a.key.localeCompare(b.key);
+ return direction*((a.purchaseDate||'').localeCompare(b.purchaseDate||'')||(a.row.ref||'').localeCompare(b.row.ref||''))||a.key.localeCompare(b.key);
 }
 export function filterPurchases(rows,f,now=today()){
+ f={...filterDefaults,...f}
+ if(filterError(f))return []
  const query=normalize(f.search);
  const range=purchaseRange(f,now);
  return rows.filter(x=>
    (!range||x.purchaseDate&&x.purchaseDate>=range[0]&&x.purchaseDate<=range[1])&&
    (!query||normalize(x.row.name+' '+(x.row.notes||'')+' '+(x.row.description||'')).includes(query))&&
+   (f.min===''||Math.abs(x.row.amount)>=valueCents(f.min))&&
+   (f.max===''||Math.abs(x.row.amount)<=valueCents(f.max))&&
    (f.mode==='all'||x.mode===f.mode)&&
    (f.category==='all'||(x.row.category||'Sem categoria')===f.category)&&
    (f.card==='all'||x.row.card===f.card)&&
    (f.person==='all'||x.person===f.person)&&
-   (f.type==='all'||(x.person==='shared'?'shared':'individual')===f.type)&&
+   (f.type==='all'||((x.classification||x.person)==='shared'?'shared':'individual')===f.type)&&
    (f.status==='all'||x.status===f.status)).sort((a,b)=>comparePurchases(a,b,f.order));
 }
 export function recurringCancellation(s,series,cut,now=today()){
@@ -125,4 +138,67 @@ export function recurringCancellation(s,series,cut,now=today()){
  const linked=s.entries.filter(x=>x.recurringOccurrenceId?.startsWith(series.id+'-')&&(x.chargeDate||x.date)>=cut&&!x.excludedBillMonths?.includes(x.first||x.date?.slice(0,7)));
  if(linked.length)return {error:'Existem cobranças futuras ajustadas individualmente. Revise ou exclua esses registros antes de encerrar a série.',end:''};
  return {end:proposedEnd,month:proposedMonth,error:''};
+}
+
+export const filterDefaults={search:'',period:'all',from:'',to:'',order:'newest',min:'',max:'',person:'all',type:'all',status:'all',category:'all',card:'all',mode:'all',history:false,bill:'',movement:'all',account:'all',method:'all',origin:'all',basis:'default'}
+function valueCents(raw){
+ const text=String(raw).trim().replace(/\.(?=\d{3}(?:\.|,|$))/g,'')
+ if(!/^\d+(?:[,.]\d{1,2})?$/.test(text))return NaN
+ const [whole,frac='']=text.split(/[,.]/)
+ const n=Number(whole)*100+Number(frac.padEnd(2,'0'))
+ return Number.isSafeInteger(n)?n:NaN
+}
+export function filterError(f){
+ if(f.period==='specific'&&!f.from)return 'Escolha a data.'
+ if(f.period==='custom'){
+   if(!f.from||!f.to)return 'Informe a data inicial e a final.'
+   if(f.from>f.to)return 'A data final deve ser igual ou posterior à inicial.'
+   if(monthDiff(f.from.slice(0,7),f.to.slice(0,7))>=240)return 'Escolha um período de até 20 anos.'
+ }
+ if([f.min,f.max].some(x=>x&&!Number.isFinite(valueCents(x))))return 'Informe valores em reais, com até duas casas decimais.'
+ if(f.min&&f.max&&valueCents(f.min)>valueCents(f.max))return 'O mínimo deve ser menor ou igual ao máximo.'
+ return ''
+}
+export function entryOrigin(x){
+ if(x.incomeSource||x.recurringKind==='income')return 'source'
+ if(x.generated||x.recurringOccurrenceId||x.cardMode==='recurring')return 'recurring'
+ if(x.importBatch||x.importFingerprint||x.nubankImported||x.setupImported||x.linkedImports?.length)return 'imported'
+ return 'manual'
+}
+export function entryDate(x,basis){
+ if(basis==='planned')return x.plannedDate||x.date
+ if(basis==='actual')return x.status==='paid'?x.date:''
+ return x.date
+}
+export function filterEntries(rows,options,now=today()){
+ const f={...filterDefaults,...options}
+ const items=rows.filter(x=>
+   (f.movement==='all'||x.type===f.movement)&&
+   (f.account==='all'||x.account===f.account||x.destination===f.account)&&
+   (f.method==='all'||x.method===f.method)&&
+   (f.origin==='all'||entryOrigin(x)===f.origin)&&
+   (f.basis!=='actual'||x.status==='paid')
+ ).map(row=>({row,key:row.id+'|'+row.ref,purchaseDate:entryDate(row,f.basis),status:statusLabel(row),person:personKey({person:row.owner||row.person}),classification:personKey(row)}))
+ return filterPurchases(items,f,now).map(x=>x.row)
+}
+export function entryPeriod(s,month,current,filters,credits){
+ const range=purchaseRange(filters)
+ if(!range||filterError(filters))return current
+ const start=range[0].slice(0,7),end=range[1].slice(0,7),months=new Set()
+ for(let i=0;i<=monthDiff(start,end);i++)months.add(shift(start,i))
+ for(const [k,o] of Object.entries(s.overrides||{})){
+   if(o.date>=range[0]&&o.date<=range[1]||o.plannedDate>=range[0]&&o.plannedDate<=range[1]){
+     if(validMonth(k.slice(-7)))months.add(k.slice(-7))
+   }
+ }
+ for(const e of s.entries){
+   if(e.type==='income'&&(e.date>=range[0]&&e.date<=range[1]||e.plannedDate>=range[0]&&e.plannedDate<=range[1]))
+     months.add(e.recurringOccurrenceId?.slice(-7)||e.plannedDate?.slice(0,7)||e.date.slice(0,7))
+ }
+ return [...months].flatMap(m=>m===month?current:monthRows(s,m,credits))
+}
+export function entryTotals(rows){
+ const total=type=>rows.filter(x=>x.type===type).reduce((n,x)=>n+x.amount,0)
+ const income=total('income'),expense=total('expense')
+ return {income,expense,net:income-expense}
 }
