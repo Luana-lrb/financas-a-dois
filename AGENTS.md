@@ -7,8 +7,18 @@ Estas instruções valem para todo o repositório. Leia o README para entender a
 - Confira `git status -sb` e a branch atual. Preserve o trabalho existente. Crie uma branch `codex/<descricao>` para cada alteração.
 - Antes de editar, acompanhe o dado desde a entrada até a persistência e os relatórios. Avalie os efeitos nos dois integrantes, meses anteriores e futuros, orçamento, cartões, conciliação, investimentos, metas e backups.
 - A responsável autoriza permanentemente a publicação automática das melhorias solicitadas neste projeto, incluindo interface, funcionalidades, correções e refatorações rotineiras. Não peça nova confirmação para essas alterações.
-- Revise o diff e os arquivos novos, execute os testes disponíveis e valide a compilação. Nunca publique com erros de compilação ou falhas conhecidas nos testes. Faça um commit descritivo e envie as alterações ao GitHub na branch de produção da Vercel (atualmente `main`). Confira a base remota antes de integrar e nunca force o push. Acompanhe o deploy até a conclusão quando houver acesso e informe resumidamente as alterações, validações e resultado da publicação.
+- Revise o diff e os arquivos novos, execute os testes disponíveis e valide a compilação. Nunca publique com erros de compilação ou falhas conhecidas nos testes. Confira a base remota antes de integrar e nunca force o push.
 - Solicite autorização prévia para exclusão de dados, migrações destrutivas, mudanças sensíveis de segurança, custos adicionais ou operações irreversíveis. Preserve os dados no Supabase e o acesso compartilhado do casal.
+
+## GitHub e cotas da Vercel
+
+- Antes de decidir sobre uma publicação, consulte o consumo, os limites, os alertas e a renovação das cotas pelo painel ou pela CLI da Vercel, quando disponíveis. Se não houver acesso, informe que o consumo é desconhecido. Nunca contrate serviços pagos, aceite cobranças adicionais ou altere o plano sem autorização explícita.
+- Preserve o histórico com commits descritivos no GitHub. Agrupe pequenas mudanças relacionadas em uma única publicação. Reserve ajustes isolados de documentação para a próxima atualização da aplicação.
+- Quando o consumo estiver próximo do limite, acumule as melhorias em `codex/desenvolvimento`. Confira os commits pendentes nessa branch antes de iniciar outra tarefa. Integre ali as branches locais de trabalho sem enviar cada uma separadamente.
+- Antes de enviar à branch de desenvolvimento, confirme no commit de destino que `git.deploymentEnabled` em `vercel.json` desativa o deploy para o nome exato da branch. Confira também regras sobrepostas, automações do GitHub e configurações do projeto acessíveis. Branches de desenvolvimento podem gerar prévias. Se não puder garantir a supressão, preserve os commits localmente até poder enviá-los sem disparar prévias. Verifique o resultado após o envio.
+- Assim que houver um conjunto consistente de melhorias e cota disponível, atualize a base remota, revise e teste o conjunto integrado e faça uma única atualização da branch de produção configurada na Vercel (atualmente `main`). Acompanhe o deploy automático até a conclusão quando houver acesso. Evite disparar uma segunda implantação manual.
+- Priorize correções críticas. Quando necessário, publique a correção validada diretamente a partir da base de produção, sem aguardar o lote nem incluir trabalho pendente. Depois sincronize a branch de desenvolvimento.
+- Ao final de cada tarefa, informe as validações, o envio ao GitHub (branch e commit), o estado da Vercel (prévia ou produção, quando aplicável) e o que ficou reservado para a próxima atualização.
 
 ## Arquitetura e interface
 
